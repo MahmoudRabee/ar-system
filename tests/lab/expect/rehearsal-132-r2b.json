@@ -1,0 +1,141 @@
+{
+ "title": "قواعد ق31 — المراجعة r2b — موافقة 2026-12-05 00:55",
+ "relation_to_r2": "expect/rehearsal-132-r2.json فاضل زي ما هو ومقفول ببصمته في FREEZE-132-r2.txt. r2b بتاخد مكانه في الحكم على ق31: بتشيل رقم الإصدار من شروط R3 وبتسجّله بند مستقل، وبتحدد كل استثناء بالمسار والقيمة، ومش بتوسّع أي حاجة.",
+ "base": "expect/rehearsal-132.json وtools/rcmp132.py وtools/cmp132.py زي ما هم من غير أي تعديل (بصماتهم في FREEZE-132-rehearsal.txt).",
+ "judged_files": {
+  "results_v132": {
+   "path": "/home/claude/dev132/trial/rehearsal/results-t132-rehearsal.json",
+   "sha256": "615b5b5630d31dae7491ca8a05a1eb9547e45e771e9057040db3d7bc02c233d4"
+  },
+  "results_step7": {
+   "path": "/home/claude/dev130/trial/evidence/AR-1.3.0-step7-evidence/rehearsal/results-t7-rehearsal.json",
+   "sha256": "f26e80e0d0b041cb31c48d907e1739774b10ed71ba67d35945a1546fcfa27e52"
+  },
+  "master_step7": {
+   "path": "/home/claude/dev130/trial/rehearsal/TRIAL-D1-FAKE-AR-children-master-2026-12-03.arplan",
+   "sha256": "06a388007516dae573b1a26274103cd8066719f74fcd26140feca0921ba7e5ee"
+  },
+  "master_v132": {
+   "path": "/home/claude/dev132/trial/rehearsal/TRIAL-D1-FAKE-AR-children-master-2026-12-04.arplan",
+   "sha256": "12c90b8af3379a64b843963acfc280c3dbedc858ce30cf77fb4fa305c4eb2fbd"
+  }
+ },
+ "rerun": "لا — نفس الملفات بالظبط",
+ "R1": {
+  "same_as": "R1 في expect/rehearsal-132-r2.json بالحرف",
+  "code": "r1_ok وR1_SUB وR1_PATH متستوردين من tools/rcmp132_r2.py من غير تعديل"
+ },
+ "R2": {
+  "same_as": "R2 في expect/rehearsal-132-r2.json بالحرف",
+  "code": "r2_ok وR2_SUB وR2_PATHS متستوردين من tools/rcmp132_r2.py من غير تعديل"
+ },
+ "R3": {
+  "name": "استثناء محدد لحجم الملف الرئيسي المشفّر — مش قاعدة إخفاء، ومش قاعدة عامة للأحجام",
+  "path": "/steps/D1_export_master_without_reem/bytes",
+  "expect_exact": {
+   "step7": 30967,
+   "v132": 30971
+  },
+  "allowed_content_differences": {
+   "note": "دي الحقول الوحيدة اللي R3 بتسمح إنها تختلف في الملف الرئيسي، بالمسار والقيمة بالظبط. scope: inner = بعد فك التشفير، outer = الغلاف برّه التشفير",
+   "random_id": [
+    {
+     "scope": "inner",
+     "where": "بعد فك التشفير",
+     "path": "/items[5]/plan/id",
+     "step7": "pl-7bf6c3af-0830-4986-acac-ecb4b8c43efd",
+     "v132": "pl-c93ccd11-ddde-4be6-9cd6-5c83e2f2e76b",
+     "condition": "نفس القيمتين دول بالظبط، والاتنين بالشكل pl- + UUID v4"
+    }
+   ],
+   "times": [
+    {
+     "scope": "inner",
+     "where": "بعد فك التشفير",
+     "path": "/exportedAt",
+     "step7": "2026-12-03T14:37:35.289Z",
+     "v132": "2026-12-04T19:44:44.635Z",
+     "condition": "نفس القيمتين دول بالظبط، وكل وقت جوه نافذة تشغيل ملفه (من started لـ finished، بتوقيت القاهرة)"
+    },
+    {
+     "scope": "inner",
+     "where": "بعد فك التشفير",
+     "path": "/items[5]/plan/createdAt",
+     "step7": "2026-12-03T14:36:23.812Z",
+     "v132": "2026-12-04T19:43:33.610Z",
+     "condition": "نفس القيمتين دول بالظبط، وكل وقت جوه نافذة تشغيل ملفه (من started لـ finished، بتوقيت القاهرة)"
+    },
+    {
+     "scope": "inner",
+     "where": "بعد فك التشفير",
+     "path": "/items[5]/plan/updatedAt",
+     "step7": "2026-12-03T14:36:23.812Z",
+     "v132": "2026-12-04T19:43:33.610Z",
+     "condition": "نفس القيمتين دول بالظبط، وكل وقت جوه نافذة تشغيل ملفه (من started لـ finished، بتوقيت القاهرة)"
+    },
+    {
+     "scope": "outer",
+     "where": "الغلاف برّه التشفير",
+     "path": "/exportedAt",
+     "step7": "2026-12-03T14:37:35.289Z",
+     "v132": "2026-12-04T19:44:44.635Z",
+     "condition": "نفس القيمتين دول بالظبط، وكل وقت جوه نافذة تشغيل ملفه (من started لـ finished، بتوقيت القاهرة)"
+    }
+   ],
+   "storage_name": [
+    {
+     "scope": "inner",
+     "where": "بعد فك التشفير",
+     "path": "/generator/build",
+     "step7": "AR-ST-2026-v1.3-TRIAL_D1",
+     "v132": "AR-ST-2026-v1.3-TRIAL132_D1",
+     "bytes": 3,
+     "condition": "نفس القيمتين دول بالظبط"
+    }
+   ]
+  },
+  "conditions": [
+   "بصمتين الملفين الرئيسيين زي ما هي في judged_files",
+   "بعد فك التشفير: نفس الـ844 حقل في الملفين. والغلاف برّه التشفير: نفس الـ10 حقول",
+   "كل حقل مختلف لازم يتفسّر بحاجة من التلاتة دول بس: حقل من allowed_content_differences بقيمته، أو بند مستقل موافق عليه بقيمته، أو التحقق من بصمة السلامة. أي حقل تاني، أو نفس الحقل بقيمة أو مسار تاني = غير مفسّر",
+   "الحقل الوحيد اللي طوله اتغيّر: /generator/build (+3)",
+   "سلسلة الفرق: مجموع فروق الحقول +3 = النص قبل التشفير +3 = النص المشفّر +3، وبعد base64 +4، وخانة payload +4، والملف +4",
+   "خانة payload (الملح والـIV والنص المشفّر) ما بتتقارنش بايت ببايت: الملح والـIV عشوائيين في كل تشفير بطبيعته، ولازم طولهم يكون واحد في الملفين (24 و16 حرف)، والنص المشفّر بيتقارن بعد فك التشفير"
+  ],
+  "if_any_condition_fails": "الحقل يفضل مختلف، وق31 مش محسوم"
+ },
+ "T5_version": {
+  "name": "رقم الإصدار — اختلاف متوقع مستقل ومقصود، ناتج عن ت5",
+  "approval": "ت5 (رقم الإصدار 1.3.2) موافق عليه 2026-12-04 20:54. تسجيل الفرق ده كاختلاف متوقع مستقل: موافقة 2026-12-05 00:55",
+  "not_part_of_R3": "مش جزء من R3، ومالوش دخل في فرق الحجم: طوله ثابت (0 بايت)",
+  "paths": [
+   {
+    "scope": "inner",
+    "where": "بعد فك التشفير",
+    "path": "/generator/version"
+   },
+   {
+    "scope": "outer",
+    "where": "الغلاف برّه التشفير",
+    "path": "/generator/version"
+   }
+  ],
+  "values_exact": {
+   "step7": "1.3.0",
+   "v132": "1.3.2"
+  },
+  "results_file_note": "في ملف النتايج نفسه رقم الإصدار متغطي من قبل البروفة بقاعدة V (expect/rehearsal-132.json)، ومفيش أي تغيير فيها"
+ },
+ "integrity": {
+  "name": "بصمة السلامة — مش مستثناة ومش مخفية",
+  "scope": "inner",
+  "path": "/integrity/hash",
+  "checks": [
+   "لكل ملف لوحده: البصمة المحفوظة = sha256(JSON.stringify(items)) محسوبة من جديد، والقيمتين بيتكتبوا في النتيجة",
+   "كل الحقول المختلفة جوه items متفسّرة بحقول R3 (المعرّف والوقتين في /items[5]/plan)",
+   "تبديل الحقول دي بس في items بتاعة الخطوة 7 بيطلع items بتاعة 1.3.2 بالظبط، وبصمتها = البصمة المحفوظة في ملف 1.3.2"
+  ],
+  "if_any_check_fails": "الحقل غير مفسّر، وق31 مش محسوم"
+ },
+ "not_expanded": "مفيش أي قاعدة تانية. R1 وR2 بالحرف زي r2. R3 أضيق من r2: مسارات وقيم محددة، ورقم الإصدار برّاها. أي حقل تاني مختلف، أو نفس الحقول دي بقيم أو مسارات تانية = غير مفسّر."
+}

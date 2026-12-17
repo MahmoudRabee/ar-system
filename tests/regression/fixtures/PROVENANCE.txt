@@ -1,0 +1,8 @@
+# Fake-data fixtures for the 1.2.0 regression suite (test_app2.py).
+# Origin: produced 2026-11-16/17 by test_app1_v9.py (App1 v9 export of fake children), copied from /home/claude/work/out/app1v9 on 2026-12-15.
+# .arplan files are encrypted with the test password Test-Pass-2026.
+18577ecd841ed20688f3131d4a72d6891c60fd503817b712a7c714b6c3132e85  legacy.csv
+f3fa4d738dbb7925a424b23db3ce7aac42eea8fcd645285336eb3f0fc481a934  legacy.json
+94b56bfd888aac62a765aefd0c17cd250c5ad2690bc6419ea3b6ef5c4f86067d  plans1.arplan
+aabea268df6777d7c6ca891a3451ab1cdb9553fdaa3365483161572063bf1858  plans2.arplan
+806455a5956c6f5e1551d4c53a8762ae4c655565416d7f48dc888587e92ad336  plans3.arplan

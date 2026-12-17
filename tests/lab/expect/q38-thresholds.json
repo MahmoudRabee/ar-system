@@ -1,0 +1,16 @@
+{
+ "frozen_before": "أي تشغيل لـ ق38 على أي بناء (لا الخطوة 7 ولا المرشحة)",
+ "test": "ق38 — أحجام كبيرة ببيانات وهمية على جهاز معمل واحد (Chrome بدون واجهة على جهاز المعمل)",
+ "data": {"children": 200, "plan_per_child": "هدف واحد ونشاطين (CSV)", "sessions": 5000, "sessions_per_child": 25,
+          "how": "الأطفال من ملف CSV بشاشة الاستيراد العادية؛ الجلسات بـ ARST.Repo.saveSession نفسها في الصفحة (نسخ من شكل جلسة اتسجّلت من الشاشة)"},
+ "thresholds_ms": {
+   "import_analyze_200": 10000,
+   "import_apply_200": 30000,
+   "boot_with_200_children_5000_sessions": 5000,
+   "home_list_render": 2000,
+   "home_search_one_name": 1000,
+   "child_page_with_25_sessions": 2000
+ },
+ "exact_checks": {"children": 200, "active_plans": 200, "sessions": 5000, "page_errors": 0},
+ "note": "الأرقام دي أرقام جهاز المعمل بس، مش موبايل ولا جهاز الأخصائي. ما بتتعدّلش بعد ما نشوف النتايج؛ لو اتجاوزت هنكتبها «فشل» زي ما هي."
+}

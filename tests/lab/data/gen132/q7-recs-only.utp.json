@@ -1,0 +1,25 @@
+{
+ "schema": "ar.utp",
+ "schemaVersion": 1,
+ "id": "q7-recs",
+ "domain": "generic",
+ "title": "توصيات من خطة موحدة (وهمي)",
+ "child": {
+  "id": "ar:test:r0001",
+  "name": "يوسف عبد الله (وهمي)",
+  "dob": "2019-05-10",
+  "sex": "m"
+ },
+ "recommendations": [
+  {
+   "id": "r1",
+   "type": "home",
+   "text": "توصية وهمية من ملف موحد 1"
+  },
+  {
+   "id": "r2",
+   "type": "general",
+   "text": "توصية وهمية من ملف موحد 2"
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+﻿child_id,child_name,dob,sex,type,term,text,phase,tags,notes
+ar:nextstep:r0001,اسم الطفل,2021-01-15,m,goal,long,هدف طويل المدى,,,
+ar:nextstep:r0001,اسم الطفل,2021-01-15,m,goal,short,هدف قصير المدى,,,
+ar:nextstep:r0001,اسم الطفل,2021-01-15,m,activity,,اسم النشاط,,وسم1;وسم2,
+ar:nextstep:r0001,اسم الطفل,2021-01-15,m,recommendation,,توصية منزلية,,,
+ar:nextstep:r0002,اسم طفل تاني من غير خطة,2019-05-10,f,,,,,,مكان تقرير التقييم القديم والمتابعات الورقية

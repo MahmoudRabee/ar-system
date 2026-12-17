@@ -1,0 +1,56 @@
+{
+ "schema": "ar.utp",
+ "schemaVersion": 1,
+ "id": "example-plan-1",
+ "version": 1,
+ "domain": "generic",
+ "title": "خطة مثال — مصدر خارجي",
+ "child": {
+  "id": "EX-001",
+  "name": "طفل مثال (اسم وهمي)",
+  "dob": "2020-06-06",
+  "sex": "m"
+ },
+ "specialist": {
+  "name": ""
+ },
+ "goals": [
+  {
+   "id": "g1",
+   "term": "long",
+   "text": "هدف طويل المدى"
+  },
+  {
+   "id": "g2",
+   "term": "short",
+   "text": "هدف قصير المدى",
+   "criteria": "4 من 5 جلسات"
+  }
+ ],
+ "activities": [
+  {
+   "id": "a1",
+   "title": "نشاط 1",
+   "tags": [
+    "انتباه"
+   ]
+  },
+  {
+   "id": "a2",
+   "title": "نشاط 2"
+  }
+ ],
+ "phases": [],
+ "schedule": {
+  "sessionsPerWeek": 2,
+  "sessionMinutes": 45
+ },
+ "recommendations": [
+  {
+   "id": "r1",
+   "type": "home",
+   "text": "توصية منزلية"
+  }
+ ],
+ "notes": ""
+}

@@ -1,0 +1,6 @@
+* -text
+*.js diff
+*.py diff
+*.md diff
+*.html diff
+*.gs diff

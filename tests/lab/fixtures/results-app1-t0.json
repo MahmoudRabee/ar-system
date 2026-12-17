@@ -1,0 +1,151 @@
+{
+ "app1_version": "9.1.0",
+ "brand": "nextstep",
+ "cases": [
+  {
+   "id": "87c7020e08661240",
+   "name": "يوسف عبد الله (وهمي)",
+   "dob": "2019-05-10",
+   "asm": 1,
+   "legacy": 10,
+   "stages": 5
+  },
+  {
+   "id": "8db0650153d9da96",
+   "name": "يوسف عبدالله (وهمي)",
+   "dob": "2019-05-10",
+   "asm": 1,
+   "legacy": 0,
+   "stages": 0
+  },
+  {
+   "id": "05fd7aa192a5b8c2",
+   "name": "مريم أحمد (وهمي)",
+   "dob": "",
+   "asm": 1,
+   "legacy": 0,
+   "stages": 0
+  },
+  {
+   "id": "e8a28ec2b59c9acd",
+   "name": "عمر خالد (وهمي)",
+   "dob": "2018-03-15",
+   "asm": 1,
+   "legacy": 0,
+   "stages": 5
+  }
+ ],
+ "dup_save_dialogs": {
+  "يوسف عبدالله": [],
+  "مريم": []
+ },
+ "yusuf_two_cases": true,
+ "legacy_box_default_checked": true,
+ "legacy_box_label": "تضمين سجلات الجلسات السابقة (10 جلسة) — بتظهر كتاريخ للطفل في التطبيق الجديد",
+ "msg_nolegacy": "✅ اتصدّرت 4 خطة في «AR-Plans-NextStep-2026-12-01.arplan» — افتحه في AR Session Tracker ← Import Treatment Plans.",
+ "nolegacy": {
+  "encrypted": true,
+  "counts": {
+   "children": 4,
+   "plans": 4,
+   "legacySessions": 0
+  },
+  "integrity_ok": true,
+  "items": [
+   {
+    "id": "ar:nextstep:e8a28ec2b59c9acd",
+    "name": "عمر خالد (وهمي)",
+    "goals": 5,
+    "acts": 5,
+    "phases": 5,
+    "assessment": true,
+    "version": 1,
+    "legacy": 0
+   },
+   {
+    "id": "ar:nextstep:05fd7aa192a5b8c2",
+    "name": "مريم أحمد (وهمي)",
+    "goals": 2,
+    "acts": 0,
+    "phases": 5,
+    "assessment": true,
+    "version": 1,
+    "legacy": 0
+   },
+   {
+    "id": "ar:nextstep:87c7020e08661240",
+    "name": "يوسف عبد الله (وهمي)",
+    "goals": 5,
+    "acts": 5,
+    "phases": 5,
+    "assessment": true,
+    "version": 1,
+    "legacy": 0
+   },
+   {
+    "id": "ar:nextstep:8db0650153d9da96",
+    "name": "يوسف عبدالله (وهمي)",
+    "goals": 2,
+    "acts": 0,
+    "phases": 5,
+    "assessment": true,
+    "version": 1,
+    "legacy": 0
+   }
+  ]
+ },
+ "archive_diff_paths": [
+  "/cases/05fd7aa192a5b8c2/planx",
+  "/cases/05fd7aa192a5b8c2/ther",
+  "/cases/87c7020e08661240/planx",
+  "/cases/8db0650153d9da96/planx",
+  "/cases/8db0650153d9da96/ther",
+  "/cases/e8a28ec2b59c9acd/planx"
+ ],
+ "withlegacy": {
+  "counts": {
+   "children": 4,
+   "plans": 4,
+   "legacySessions": 10
+  },
+  "integrity_ok": true,
+  "versions": {
+   "ar:nextstep:e8a28ec2b59c9acd": 1,
+   "ar:nextstep:05fd7aa192a5b8c2": 1,
+   "ar:nextstep:87c7020e08661240": 1,
+   "ar:nextstep:8db0650153d9da96": 1
+  }
+ },
+ "rename_dialogs": [
+  "الاسم اتغيّر من «عمر خالد (وهمي)» إلى «عمر خالد السيد (وهمي)».\n\nموافق = تصحيح اسم نفس الطفل\nإلغاء = حفظ التقييم ده كطفل جديد (ملف منفصل)"
+ ],
+ "after_rename": [
+  {
+   "id": "ar:nextstep:e8a28ec2b59c9acd",
+   "name": "عمر خالد السيد (وهمي)",
+   "version": 1
+  },
+  {
+   "id": "ar:nextstep:05fd7aa192a5b8c2",
+   "name": "مريم أحمد (وهمي)",
+   "version": 1
+  },
+  {
+   "id": "ar:nextstep:87c7020e08661240",
+   "name": "يوسف عبد الله (وهمي)",
+   "version": 1
+  },
+  {
+   "id": "ar:nextstep:8db0650153d9da96",
+   "name": "يوسف عبدالله (وهمي)",
+   "version": 1
+  }
+ ],
+ "ids": {
+  "yusuf": "ar:nextstep:87c7020e08661240",
+  "yusuf2": "ar:nextstep:8db0650153d9da96",
+  "mariam": "ar:nextstep:05fd7aa192a5b8c2",
+  "omar": "ar:nextstep:e8a28ec2b59c9acd"
+ },
+ "page_errors": []
+}

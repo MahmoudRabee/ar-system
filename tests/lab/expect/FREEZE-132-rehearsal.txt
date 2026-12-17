@@ -1,0 +1,10 @@
+قفل توقعات بروفة 1.3.2 — 2026-12-04 21:30:13 +0200 — قبل أي تشغيل للبروفة
+1029a5bad23d07981de81ea2ed067da23a26b34617f32ecb32e4f2e158492741  expect/rehearsal-132.json
+3eaccfaacf9116aa801ee7d46655d589879d43b06e943e5daa06e65bc027c3c5  tools/rcmp132.py
+9834018f776085cc54c5cf0dd470a37d84b2916e85c449b5fe76f9d62e276332  tools/cmp132.py
+41ea153bad515f6b39cc4b1512d1ce87b7ce4939353c6b6da7d9aadb5f0507c5  tools/eval132.py
+5a05d2c504df28bca2551c841595217c35933eec3c21c01b6292e4e737c5369a  harness/t132_rehearsal.py
+ee34657e159df335ca4480a481ba3848909e42b8202ef3a55458cb3a350da1dd  /home/claude/dev132/tools/build_trial.py
+9d9ecda92707413384868d2389e6384a7859e03e8777e4df8cf780c5bcfd0313  /home/claude/dev132/trial/kit/AR-TRIAL-1.3.2-Device1.html
+7a024d584c626bc182a2faaac44863c0acebd5c7203b9d7fe3d7453ffcb8d0f1  /home/claude/dev132/trial/kit/AR-TRIAL-1.3.2-Device2.html
+f26e80e0d0b041cb31c48d907e1739774b10ed71ba67d35945a1546fcfa27e52  /home/claude/dev130/trial/evidence/AR-1.3.0-step7-evidence/rehearsal/results-t7-rehearsal.json

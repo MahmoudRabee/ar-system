@@ -1,0 +1,1364 @@
+{
+ "format": "ar.treatment-plans",
+ "formatVersion": 1,
+ "schema": "ar.utp/1",
+ "generator": {
+  "app": "AR Sensory Assessment & Treatment Planning",
+  "version": "9.0.0",
+  "build": "AAR-SP-2026-v9.0"
+ },
+ "exportedAt": "2026-11-13T17:24:07.027Z",
+ "source": {
+  "center": {
+   "id": "nextstep",
+   "name": "NextStep",
+   "nameEn": "NextStep"
+  }
+ },
+ "counts": {
+  "children": 2,
+  "plans": 2,
+  "legacySessions": 10
+ },
+ "items": [
+  {
+   "child": {
+    "id": "ar:nextstep:9436aac91185243a",
+    "name": "طفل تجريبي (بيانات وهمية)",
+    "dob": "2019-05-10",
+    "sex": "m"
+   },
+   "plan": {
+    "schema": "ar.utp",
+    "schemaVersion": 1,
+    "id": "ar1-plan:nextstep:9436aac91185243a",
+    "domain": "sensory-integration",
+    "title": "خطة التدخل العلاجي بالتكامل الحسي",
+    "child": {
+     "id": "ar:nextstep:9436aac91185243a",
+     "name": "طفل تجريبي (بيانات وهمية)",
+     "dob": "2019-05-10",
+     "sex": "m"
+    },
+    "specialist": {
+     "name": "أخصائي تجريبي"
+    },
+    "assessment": {
+     "date": "2026-11-10",
+     "reportDate": "2026-11-12",
+     "examiner": "أخصائي تجريبي",
+     "supervisor": "مشرف تجريبي",
+     "tool": "قائمة ملاحظة ورصد الحركات التكرارية للكشف عن مشكلات المعالجة الحسية",
+     "referral": "تأخر في الانتباه وصعوبة في تحمل الأصوات العالية.\nيرفض بعض الملامس.",
+     "summary": "أظهر التقييم مشكلات حسية في 10 من 10 أنظمة حسية. الأنظمة الأكثر تأثراً: الحس العميق (متوسط)، دهليزية (متوسط)، بصرية (متوسط). النمط العام: غلبة النقص الحسي (فرط 174 / نقص 199).",
+     "summaryEn": "Summary: sensory difficulties were identified in 10 of 10 systems. Most affected: Proprioceptive (Moderate), Vestibular (Moderate), Visual (Moderate). Overall pattern: hypo-responsivity predominates (hyper 174 / hypo 199).",
+     "pattern": {
+      "hyper": 174,
+      "hypo": 199,
+      "dominant": "hypo"
+     },
+     "results": [
+      {
+       "key": "auditory",
+       "label": "حاسة السمع",
+       "short": "سمعية",
+       "hyper": 15,
+       "hypo": 45,
+       "total": 60,
+       "max": 135,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 30
+      },
+      {
+       "key": "visual",
+       "label": "حاسة البصر",
+       "short": "بصرية",
+       "hyper": 32,
+       "hypo": 32,
+       "total": 64,
+       "max": 141,
+       "percent": 45,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 32
+      },
+      {
+       "key": "tactile",
+       "label": "حاسة اللمس (السلوك)",
+       "short": "لمسية",
+       "hyper": 48,
+       "hypo": 16,
+       "total": 64,
+       "max": 147,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 32
+      },
+      {
+       "key": "tactile-contact",
+       "label": "الحاسة التلامسية",
+       "short": "تلامسية",
+       "hyper": 12,
+       "hypo": 36,
+       "total": 48,
+       "max": 108,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 24
+      },
+      {
+       "key": "muscular",
+       "label": "الحاسة العضلية",
+       "short": "عضلي",
+       "hyper": 6,
+       "hypo": 8,
+       "total": 14,
+       "max": 33,
+       "percent": 42,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 7
+      },
+      {
+       "key": "proprioceptive",
+       "label": "الحس العميق (عضلي تلامسي)",
+       "short": "حس العميق",
+       "hyper": 27,
+       "hypo": 8,
+       "total": 35,
+       "max": 75,
+       "percent": 47,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 17
+      },
+      {
+       "key": "vestibular",
+       "label": "الحاسة الدهليزية",
+       "short": "دهليزية",
+       "hyper": 7,
+       "hypo": 21,
+       "total": 28,
+       "max": 60,
+       "percent": 47,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 14
+      },
+      {
+       "key": "gustatory",
+       "label": "حاسة التذوق",
+       "short": "تذوقية",
+       "hyper": 14,
+       "hypo": 14,
+       "total": 28,
+       "max": 63,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 14
+      },
+      {
+       "key": "olfactory",
+       "label": "حاسة الشم",
+       "short": "شمية",
+       "hyper": 9,
+       "hypo": 4,
+       "total": 13,
+       "max": 33,
+       "percent": 39,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 7
+      },
+      {
+       "key": "interoceptive",
+       "label": "الحاسة الحشوية",
+       "short": "حشوية",
+       "hyper": 4,
+       "hypo": 15,
+       "total": 19,
+       "max": 42,
+       "percent": 45,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 9
+      }
+     ],
+     "needs": [
+      "الحس العميق (عضلي تلامسي) (متوسط — 47%)",
+      "الحاسة الدهليزية (متوسط — 47%)",
+      "حاسة البصر (متوسط — 45%)",
+      "الحاسة الحشوية (متوسط — 45%)",
+      "حاسة السمع (متوسط — 44%)",
+      "حاسة اللمس (السلوك) (متوسط — 44%)",
+      "الحاسة التلامسية (متوسط — 44%)",
+      "حاسة التذوق (متوسط — 44%)",
+      "الحاسة العضلية (متوسط — 42%)",
+      "حاسة الشم (متوسط — 39%)"
+     ],
+     "strengths": [],
+     "observations": [
+      "1.‏ مشاكل أثناء الحمل :- لا يوجد",
+      "2.‏ مشاكل أثناء الولادة :- ولادة قيصرية",
+      "3.‏ مشاكل بعد الولادة :- صفراء خفيفة",
+      "4.‏ يفضل اللعب بمفرده",
+      "5.‏ يضع يديه على أذنيه عند سماع الخلاط"
+     ],
+     "derived": {
+      "strengthsNeeds": "مشتقة من تصنيف الشدة (خفيف ≤ 25%، متوسط 26–50%، شديد > 50%)"
+     }
+    },
+    "goals": [
+     {
+      "id": "lg1",
+      "term": "long",
+      "text": "تنظيم حسي يسمح بالمشاركة في أنشطة الفصل",
+      "source": "plan"
+     },
+     {
+      "id": "lg2",
+      "term": "long",
+      "text": "استقلالية في الروتين اليومي",
+      "source": "plan"
+     },
+     {
+      "id": "pg1",
+      "term": "short",
+      "text": "تحسين تقبل اللمس",
+      "source": "plan"
+     },
+     {
+      "id": "pg2",
+      "term": "short",
+      "text": "زيادة مدة الانتباه",
+      "source": "plan"
+     },
+     {
+      "id": "sg1",
+      "term": "short",
+      "text": "يتحمل صوت الخلاط لمدة 10 ثوانٍ",
+      "baseline": "خط الأساس 0",
+      "criteria": "4 من 5 محاولات",
+      "duration": "6 أسابيع",
+      "source": "assessment-report"
+     },
+     {
+      "id": "sg2",
+      "term": "short",
+      "text": "يلمس الصلصال لمدة دقيقة",
+      "baseline": "",
+      "criteria": "",
+      "duration": "",
+      "source": "assessment-report"
+     }
+    ],
+    "activities": [
+     {
+      "id": "st1-1",
+      "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 1
+      }
+     },
+     {
+      "id": "st1-2",
+      "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+      "tags": [
+       "عامة",
+       "دهليزية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 2
+      }
+     },
+     {
+      "id": "st1-3",
+      "title": "لف جسم الطفل بملاءة من القماش.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 3
+      }
+     },
+     {
+      "id": "st1-4",
+      "title": "دخول الطفل بحر الكور.",
+      "tags": [
+       "عامة",
+       "بصرية",
+       "تلامسية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 4
+      }
+     },
+     {
+      "id": "st1-5",
+      "title": "دعك جسم الطفل بجوانتي ناعم ثم متوسط ثم خشن مع تسمية كل جزء من أجزاء الجسم.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "إدراك",
+       "جسم",
+       "كبرى",
+       "نطق"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 5
+      }
+     },
+     {
+      "id": "st2-8",
+      "title": "مرجيحة الأستك.",
+      "tags": [
+       "عامة",
+       "دهليزية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st2",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 8
+      }
+     },
+     {
+      "id": "st2-9",
+      "title": "تمرير الرول الحبيبي على جسم الطفل مع تسمية أجزاء الجسم.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "إدراك",
+       "جسم",
+       "كبرى",
+       "نطق"
+      ],
+      "phaseId": "st2",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 9
+      }
+     }
+    ],
+    "phases": [
+     {
+      "id": "st1",
+      "order": 1,
+      "title": "المعالجة العامة",
+      "current": false,
+      "activityIds": [
+       "st1-1",
+       "st1-2",
+       "st1-3",
+       "st1-4",
+       "st1-5"
+      ]
+     },
+     {
+      "id": "st2",
+      "order": 2,
+      "title": "المعالجة السمعية أو البصرية",
+      "current": true,
+      "activityIds": [
+       "st2-8",
+       "st2-9"
+      ]
+     },
+     {
+      "id": "st3",
+      "order": 3,
+      "title": "الدمج التدريجي للحواس",
+      "current": false,
+      "activityIds": []
+     },
+     {
+      "id": "st4",
+      "order": 4,
+      "title": "الدمج الكلي",
+      "current": false,
+      "activityIds": []
+     },
+     {
+      "id": "st5",
+      "order": 5,
+      "title": "الإدراك واللغة",
+      "current": false,
+      "activityIds": []
+     }
+    ],
+    "schedule": {
+     "sessionsPerWeek": 3,
+     "sessionMinutes": 45
+    },
+    "recommendations": [
+     {
+      "id": "r1",
+      "type": "home",
+      "text": "تدليك عميق قبل النوم"
+     },
+     {
+      "id": "r2",
+      "type": "home",
+      "text": "ألعاب الأرجحة 10 دقائق يومياً"
+     }
+    ],
+    "notes": "ينتقل الطفل إلى المرحلة التالية بقرار الأخصائي بعد ملاحظة استجابة وتحسّن واضحين في المرحلة الحالية، وليس بمرور مدة محددة.",
+    "ext": {
+     "ar.sensory": {
+      "stage": 2,
+      "stageLog": [
+       {
+        "id": "01f25624b4706899",
+        "d": "2026-10-01",
+        "from": 1,
+        "to": 2,
+        "note": "استجابة جيدة"
+       }
+      ],
+      "swaps": [
+       {
+        "id": "0a090aa310877bca",
+        "d": "2026-10-05",
+        "stage": 1,
+        "out": 6,
+        "in": 5,
+        "note": "رفض الطفل",
+        "outTitle": "تمرير كرة ناعمة ثم متوسطة ثم خشنة الملمس على جسم الطفل مع تسمية كل جزء.",
+        "inTitle": "دعك جسم الطفل بجوانتي ناعم ثم متوسط ثم خشن مع تسمية كل جزء من أجزاء الجسم."
+       }
+      ],
+      "library": "exlib-118"
+     }
+    },
+    "version": 1,
+    "contentHash": "sha256:5862310992a2d17200a6256788a2bff24238df4c3f8f6dddddc511c8c912acde",
+    "createdAt": "2026-11-13T17:24:04.674Z",
+    "updatedAt": "2026-11-13T17:24:06.465Z",
+    "source": {
+     "type": "ar-assessment",
+     "app": "AR Sensory Assessment & Treatment Planning",
+     "appVersion": "9.0.0",
+     "center": {
+      "id": "nextstep",
+      "name": "NextStep"
+     },
+     "recordId": "9436aac91185243a"
+    }
+   },
+   "legacySessions": [
+    {
+     "id": "b72dca2ad5fede04",
+     "date": "2026-10-01",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "جلسة جيدة",
+     "savedAt": "2026-10-01T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": "ملاحظة 0"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "e0c2bcae0de4e179",
+     "date": "2026-10-02",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "",
+     "savedAt": "2026-10-02T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": "ملاحظة 1"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "005a75e7e42f49e6",
+     "date": "2026-10-03",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "",
+     "savedAt": "2026-10-03T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": "ملاحظة 2"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "3fdc52a1cacdabd9",
+     "date": "2026-10-04",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "جلسة جيدة",
+     "savedAt": "2026-10-04T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": "ملاحظة 3"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "c0947a5ce70d2b40",
+     "date": "2026-10-05",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": true,
+     "note": "",
+     "savedAt": "2026-10-05T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": "ملاحظة 4"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "a470f66565ad34c8",
+     "date": "2026-10-06",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "",
+     "savedAt": "2026-10-06T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": "ملاحظة 5"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "d681ccff8995ccdf",
+     "date": "2026-10-07",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "جلسة جيدة",
+     "savedAt": "2026-10-07T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": "ملاحظة 6"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "child": {
+    "id": "ar:nextstep:bd14adb5e2068c29",
+    "name": "طفلة تجريبية ٢",
+    "dob": "2020-02-02",
+    "sex": "f"
+   },
+   "plan": {
+    "schema": "ar.utp",
+    "schemaVersion": 1,
+    "id": "ar1-plan:nextstep:bd14adb5e2068c29",
+    "domain": "sensory-integration",
+    "title": "خطة التدخل العلاجي بالتكامل الحسي",
+    "child": {
+     "id": "ar:nextstep:bd14adb5e2068c29",
+     "name": "طفلة تجريبية ٢",
+     "dob": "2020-02-02",
+     "sex": "f"
+    },
+    "specialist": {
+     "name": "أخصائي تجريبي"
+    },
+    "assessment": {
+     "date": "2026-11-10",
+     "reportDate": "2026-11-12",
+     "examiner": "أخصائي تجريبي",
+     "supervisor": "مشرف تجريبي",
+     "tool": "قائمة ملاحظة ورصد الحركات التكرارية للكشف عن مشكلات المعالجة الحسية",
+     "referral": "تأخر في الانتباه وصعوبة في تحمل الأصوات العالية.\nيرفض بعض الملامس.",
+     "summary": "أظهر التقييم مشكلات حسية في 10 من 10 أنظمة حسية. الأنظمة الأكثر تأثراً: الحس العميق (متوسط)، دهليزية (متوسط)، بصرية (متوسط). النمط العام: غلبة النقص الحسي (فرط 174 / نقص 199).",
+     "summaryEn": "Summary: sensory difficulties were identified in 10 of 10 systems. Most affected: Proprioceptive (Moderate), Vestibular (Moderate), Visual (Moderate). Overall pattern: hypo-responsivity predominates (hyper 174 / hypo 199).",
+     "pattern": {
+      "hyper": 174,
+      "hypo": 199,
+      "dominant": "hypo"
+     },
+     "results": [
+      {
+       "key": "auditory",
+       "label": "حاسة السمع",
+       "short": "سمعية",
+       "hyper": 15,
+       "hypo": 45,
+       "total": 60,
+       "max": 135,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 30
+      },
+      {
+       "key": "visual",
+       "label": "حاسة البصر",
+       "short": "بصرية",
+       "hyper": 32,
+       "hypo": 32,
+       "total": 64,
+       "max": 141,
+       "percent": 45,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 32
+      },
+      {
+       "key": "tactile",
+       "label": "حاسة اللمس (السلوك)",
+       "short": "لمسية",
+       "hyper": 48,
+       "hypo": 16,
+       "total": 64,
+       "max": 147,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 32
+      },
+      {
+       "key": "tactile-contact",
+       "label": "الحاسة التلامسية",
+       "short": "تلامسية",
+       "hyper": 12,
+       "hypo": 36,
+       "total": 48,
+       "max": 108,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 24
+      },
+      {
+       "key": "muscular",
+       "label": "الحاسة العضلية",
+       "short": "عضلي",
+       "hyper": 6,
+       "hypo": 8,
+       "total": 14,
+       "max": 33,
+       "percent": 42,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 7
+      },
+      {
+       "key": "proprioceptive",
+       "label": "الحس العميق (عضلي تلامسي)",
+       "short": "حس العميق",
+       "hyper": 27,
+       "hypo": 8,
+       "total": 35,
+       "max": 75,
+       "percent": 47,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 17
+      },
+      {
+       "key": "vestibular",
+       "label": "الحاسة الدهليزية",
+       "short": "دهليزية",
+       "hyper": 7,
+       "hypo": 21,
+       "total": 28,
+       "max": 60,
+       "percent": 47,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 14
+      },
+      {
+       "key": "gustatory",
+       "label": "حاسة التذوق",
+       "short": "تذوقية",
+       "hyper": 14,
+       "hypo": 14,
+       "total": 28,
+       "max": 63,
+       "percent": 44,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 14
+      },
+      {
+       "key": "olfactory",
+       "label": "حاسة الشم",
+       "short": "شمية",
+       "hyper": 9,
+       "hypo": 4,
+       "total": 13,
+       "max": 33,
+       "percent": 39,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 7
+      },
+      {
+       "key": "interoceptive",
+       "label": "الحاسة الحشوية",
+       "short": "حشوية",
+       "hyper": 4,
+       "hypo": 15,
+       "total": 19,
+       "max": 42,
+       "percent": 45,
+       "severity": "moderate",
+       "severityLabel": "متوسط",
+       "marked": 9
+      }
+     ],
+     "needs": [
+      "الحس العميق (عضلي تلامسي) (متوسط — 47%)",
+      "الحاسة الدهليزية (متوسط — 47%)",
+      "حاسة البصر (متوسط — 45%)",
+      "الحاسة الحشوية (متوسط — 45%)",
+      "حاسة السمع (متوسط — 44%)",
+      "حاسة اللمس (السلوك) (متوسط — 44%)",
+      "الحاسة التلامسية (متوسط — 44%)",
+      "حاسة التذوق (متوسط — 44%)",
+      "الحاسة العضلية (متوسط — 42%)",
+      "حاسة الشم (متوسط — 39%)"
+     ],
+     "strengths": [],
+     "observations": [
+      "1.‏ مشاكل أثناء الحمل :- لا يوجد",
+      "2.‏ مشاكل أثناء الولادة :- ولادة قيصرية",
+      "3.‏ مشاكل بعد الولادة :- صفراء خفيفة",
+      "4.‏ يفضل اللعب بمفرده",
+      "5.‏ يضع يديه على أذنيه عند سماع الخلاط"
+     ],
+     "derived": {
+      "strengthsNeeds": "مشتقة من تصنيف الشدة (خفيف ≤ 25%، متوسط 26–50%، شديد > 50%)"
+     }
+    },
+    "goals": [
+     {
+      "id": "pg1",
+      "term": "short",
+      "text": "تحسين تقبل اللمس",
+      "source": "plan"
+     },
+     {
+      "id": "pg2",
+      "term": "short",
+      "text": "زيادة مدة الانتباه",
+      "source": "plan"
+     },
+     {
+      "id": "sg1",
+      "term": "short",
+      "text": "يتحمل صوت الخلاط لمدة 10 ثوانٍ",
+      "baseline": "خط الأساس 0",
+      "criteria": "4 من 5 محاولات",
+      "duration": "6 أسابيع",
+      "source": "assessment-report"
+     },
+     {
+      "id": "sg2",
+      "term": "short",
+      "text": "يلمس الصلصال لمدة دقيقة",
+      "baseline": "",
+      "criteria": "",
+      "duration": "",
+      "source": "assessment-report"
+     }
+    ],
+    "activities": [
+     {
+      "id": "st1-1",
+      "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 1
+      }
+     },
+     {
+      "id": "st1-2",
+      "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+      "tags": [
+       "عامة",
+       "دهليزية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 2
+      }
+     },
+     {
+      "id": "st1-3",
+      "title": "لف جسم الطفل بملاءة من القماش.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 3
+      }
+     },
+     {
+      "id": "st1-4",
+      "title": "دخول الطفل بحر الكور.",
+      "tags": [
+       "عامة",
+       "بصرية",
+       "تلامسية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 4
+      }
+     },
+     {
+      "id": "st1-5",
+      "title": "دعك جسم الطفل بجوانتي ناعم ثم متوسط ثم خشن مع تسمية كل جزء من أجزاء الجسم.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "إدراك",
+       "جسم",
+       "كبرى",
+       "نطق"
+      ],
+      "phaseId": "st1",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 5
+      }
+     },
+     {
+      "id": "st2-8",
+      "title": "مرجيحة الأستك.",
+      "tags": [
+       "عامة",
+       "دهليزية",
+       "عضلية",
+       "جسم",
+       "كبرى",
+       "منتصف"
+      ],
+      "phaseId": "st2",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 8
+      }
+     },
+     {
+      "id": "st2-9",
+      "title": "تمرير الرول الحبيبي على جسم الطفل مع تسمية أجزاء الجسم.",
+      "tags": [
+       "عامة",
+       "تلامسية",
+       "إدراك",
+       "جسم",
+       "كبرى",
+       "نطق"
+      ],
+      "phaseId": "st2",
+      "ref": {
+       "library": "ar.sensory.exlib",
+       "id": 9
+      }
+     }
+    ],
+    "phases": [
+     {
+      "id": "st1",
+      "order": 1,
+      "title": "المعالجة العامة",
+      "current": false,
+      "activityIds": [
+       "st1-1",
+       "st1-2",
+       "st1-3",
+       "st1-4",
+       "st1-5"
+      ]
+     },
+     {
+      "id": "st2",
+      "order": 2,
+      "title": "المعالجة السمعية أو البصرية",
+      "current": true,
+      "activityIds": [
+       "st2-8",
+       "st2-9"
+      ]
+     },
+     {
+      "id": "st3",
+      "order": 3,
+      "title": "الدمج التدريجي للحواس",
+      "current": false,
+      "activityIds": []
+     },
+     {
+      "id": "st4",
+      "order": 4,
+      "title": "الدمج الكلي",
+      "current": false,
+      "activityIds": []
+     },
+     {
+      "id": "st5",
+      "order": 5,
+      "title": "الإدراك واللغة",
+      "current": false,
+      "activityIds": []
+     }
+    ],
+    "schedule": {
+     "sessionsPerWeek": 3,
+     "sessionMinutes": 45
+    },
+    "recommendations": [
+     {
+      "id": "r1",
+      "type": "home",
+      "text": "تدليك عميق قبل النوم"
+     },
+     {
+      "id": "r2",
+      "type": "home",
+      "text": "ألعاب الأرجحة 10 دقائق يومياً"
+     }
+    ],
+    "notes": "ينتقل الطفل إلى المرحلة التالية بقرار الأخصائي بعد ملاحظة استجابة وتحسّن واضحين في المرحلة الحالية، وليس بمرور مدة محددة.",
+    "ext": {
+     "ar.sensory": {
+      "stage": 2,
+      "stageLog": [
+       {
+        "id": "d61c095d89b66506",
+        "d": "2026-10-01",
+        "from": 1,
+        "to": 2,
+        "note": "استجابة جيدة"
+       }
+      ],
+      "swaps": [
+       {
+        "id": "6f9fd74a10b45ccf",
+        "d": "2026-10-05",
+        "stage": 1,
+        "out": 6,
+        "in": 5,
+        "note": "رفض الطفل",
+        "outTitle": "تمرير كرة ناعمة ثم متوسطة ثم خشنة الملمس على جسم الطفل مع تسمية كل جزء.",
+        "inTitle": "دعك جسم الطفل بجوانتي ناعم ثم متوسط ثم خشن مع تسمية كل جزء من أجزاء الجسم."
+       }
+      ],
+      "library": "exlib-118"
+     }
+    },
+    "version": 1,
+    "contentHash": "sha256:d593b17c7ad53aaf04fb4cd715763403f7e69d428ab889026c95be660dce7ac0",
+    "createdAt": "2026-11-13T17:24:04.712Z",
+    "updatedAt": "2026-11-13T17:24:04.729Z",
+    "source": {
+     "type": "ar-assessment",
+     "app": "AR Sensory Assessment & Treatment Planning",
+     "appVersion": "9.0.0",
+     "center": {
+      "id": "nextstep",
+      "name": "NextStep"
+     },
+     "recordId": "bd14adb5e2068c29"
+    }
+   },
+   "legacySessions": [
+    {
+     "id": "8dc6b7cb453a23bb",
+     "date": "2026-10-01",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "جلسة جيدة",
+     "savedAt": "2026-10-01T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": "ملاحظة 0"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "1b63af5926c46220",
+     "date": "2026-10-02",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "",
+     "savedAt": "2026-10-02T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": "ملاحظة 1"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": ""
+      }
+     ]
+    },
+    {
+     "id": "136baf5f7472036a",
+     "date": "2026-10-03",
+     "stage": 1,
+     "stageTitle": "المعالجة العامة",
+     "absent": false,
+     "note": "",
+     "savedAt": "2026-10-03T10:00:00Z",
+     "items": [
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 1
+       },
+       "title": "وضع الطفل داخل كرة كبيرة من القماش المحشوة بالأسفنج المقطع والضغط بها على جسم الطفل.",
+       "response": 2,
+       "responseLabel": "جيدة",
+       "note": "ملاحظة 2"
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 2
+       },
+       "title": "وضع الطفل داخل شبكة وتحريكه بها.",
+       "response": 0,
+       "responseLabel": "ضعيفة",
+       "note": ""
+      },
+      {
+       "ref": {
+        "library": "ar.sensory.exlib",
+        "id": 3
+       },
+       "title": "لف جسم الطفل بملاءة من القماش.",
+       "response": 1,
+       "responseLabel": "متوسطة",
+       "note": ""
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "integrity": {
+  "alg": "SHA-256",
+  "of": "items",
+  "hash": "5e90d6155dbf33a0343b91bc9b4dbd5edc88a47fdd7ebaf6ad3647c1201de034"
+ },
+ "legal": {
+  "signature": "Designed & Developed by Ahmed Rabie",
+  "ip": "Intellectual Property © Ahmed Rabie"
+ }
+}

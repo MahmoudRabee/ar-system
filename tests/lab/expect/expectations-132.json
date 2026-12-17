@@ -1,0 +1,988 @@
+{
+ "title": "توقعات اختبارات القبول — AR Session Tracker 1.3.2 (المرشحة)",
+ "frozen_note": "اتكتب واتقفل ببصمة قبل أي تشغيل على النسخة المرشحة. أي تعديل بعد كده بيتسجّل في refreeze-log.txt بسببه.",
+ "candidate_build_sha256": "d22a97af63050bb19b2c09986409c7f58f54e925e0fcf5c7f584856073ba7376",
+ "control_build_sha256": "be8892abc6b3ee3b56969ce59ce823b39752a2bf10611a8250bebc8ddcb8a6b1",
+ "q38_thresholds_file_sha256": "e301e8d5dc1aa9774913ef938f3101314f9729f2c62873ed619e6e40d29d497a",
+ "existing_suites": {
+  "baseline": "جولة المراقبة: نفس الـ10 مجموعات على بناء الخطوة 7 (be8892ab) في lab132 ونفس اليوم. والمراقبة نفسها لازم تطابق نتايج الخطوة 7 النهائية بعد إخفاء الأوقات والمعرّفات.",
+  "masking": "tools/cmp132.py: الأوقات والتواريخ الكاملة، المعرّفات العشوائية (UUID وdev- وCH-)، أسماء اللقطات، بصمات حالة الجهاز (fp)، وأي رقم تحت مفتاح وقت",
+  "allowed_diffs_candidate_vs_control": [
+   {
+    "id": "V",
+    "what": "رقم الإصدار: أي قيمة نصية فيها 1.3.0 بقت نفسها بـ 1.3.2",
+    "why": "ت5"
+   },
+   {
+    "id": "O",
+    "what": "اختيار [activate, «تفعيلها كخطة حالية»] اتشال من قايمة اختيارات صف التوصيات بس، والباقي بنفس الترتيب",
+    "why": "ت2"
+   },
+   {
+    "id": "W",
+    "what": "جملة «الافتراضي: تتحفظ كإصدار وارد غير مفعّل تراجعه من صفحة الطفل» بقت «هتتحفظ كإصدار وارد غير مفعّل، ومراجعتها وتفعيلها من صفحة الطفل»",
+    "why": "ت4"
+   }
+  ],
+  "anything_else": "أي فرق تاني = نتيجة غير متوقعة: وقف وإبلاغ من غير تصليح وإعادة تشغيل"
+ },
+ "tests": {
+  "ق1": {
+   "type": "existing",
+   "name": "خطة أقل من CSV لطفل موجود",
+   "where": {
+    "gate": [
+     "G3_smaller_review",
+     "G3_smaller_apply",
+     "G3_smaller",
+     "G3_zero_review",
+     "G3_zero_apply",
+     "G3_zero"
+    ]
+   }
+  },
+  "ق2": {
+   "type": "existing",
+   "name": "نفس الملف مرتين",
+   "where": {
+    "gate": [
+     "G3_again_review",
+     "G3_again_apply",
+     "G3_again",
+     "G10_recs_again_apply",
+     "G10_recs_again_versions"
+    ],
+    "imp": [
+     "P3_reimport_same_app1_file"
+    ]
+   }
+  },
+  "ق3": {
+   "type": "new",
+   "name": "نفس الطفل مرتين في ملف UTP، والتانية أقل من الأولى ومش أقل من خطة الجهاز",
+   "key": "Q3_same_child_twice_utp",
+   "checks": [
+    [
+     "device_plan_before",
+     "==",
+     {
+      "goals": 3,
+      "acts": 3
+     }
+    ],
+    [
+     "rows",
+     "==",
+     [
+      {
+       "match": "id",
+       "childAction": "existing",
+       "planState": "changed",
+       "planAction": "activate",
+       "acts": 5
+      },
+      {
+       "match": "id",
+       "childAction": "existing",
+       "planState": "changed",
+       "planAction": "activate",
+       "acts": 4
+      }
+     ]
+    ],
+    [
+     "summary/plansActivated",
+     "==",
+     1
+    ],
+    [
+     "summary/plansInbox",
+     "==",
+     1
+    ],
+    [
+     "active_after",
+     "==",
+     {
+      "title": "خطة ق3 الأولى (وهمي)",
+      "acts": 5
+     }
+    ],
+    [
+     "newest_two",
+     "==",
+     [
+      {
+       "status": "inbox",
+       "title": "خطة ق3 التانية (وهمي)",
+       "acts": 4
+      },
+      {
+       "status": "active",
+       "title": "خطة ق3 الأولى (وهمي)",
+       "acts": 5
+      }
+     ]
+    ]
+   ]
+  },
+  "ق4": {
+   "type": "new",
+   "name": "CSV توصيات بس لطفل موجود",
+   "key": "Q4_csv_recs_only_existing_child",
+   "checks": [
+    [
+     "row/childAction",
+     "==",
+     "existing"
+    ],
+    [
+     "row/planState",
+     "==",
+     "weaker"
+    ],
+    [
+     "row/planAction",
+     "==",
+     "inbox"
+    ],
+    [
+     "row/title",
+     "==",
+     "توصيات واردة للمراجعة (CSV)"
+    ],
+    [
+     "row/optVals",
+     "==",
+     [
+      "inbox",
+      "skip"
+     ]
+    ],
+    [
+     "row/optLabels",
+     "==",
+     [
+      "حفظ التوصيات كإصدار وارد غير مفعّل (الافتراضي)",
+      "تجاهل"
+     ]
+    ],
+    [
+     "row/warns",
+     "==",
+     [
+      "📥 في الملف توصيات بس (1) من غير أهداف ولا أنشطة. هتتحفظ كإصدار وارد غير مفعّل، ومراجعتها وتفعيلها من صفحة الطفل، والخطة الحالية تفضل زي ما هي."
+     ]
+    ],
+    [
+     "summary/plansInbox",
+     "==",
+     1
+    ],
+    [
+     "summary/plansActivated",
+     "==",
+     0
+    ],
+    [
+     "active_unchanged",
+     "==",
+     true
+    ],
+    [
+     "new_version",
+     "==",
+     {
+      "status": "inbox",
+      "title": "توصيات واردة للمراجعة (CSV)",
+      "recs": 1
+     }
+    ],
+    [
+     "versions_added",
+     "==",
+     1
+    ],
+    [
+     "again_summary/plansAlreadySaved",
+     "==",
+     1
+    ],
+    [
+     "again_summary/plansInbox",
+     "==",
+     0
+    ],
+    [
+     "again_versions_added",
+     "==",
+     0
+    ]
+   ]
+  },
+  "ق5": {
+   "type": "new",
+   "name": "CSV توصيات بس لطفل جديد",
+   "key": "Q5_csv_recs_only_new_child",
+   "checks": [
+    [
+     "row/childAction",
+     "==",
+     "new"
+    ],
+    [
+     "row/planState",
+     "==",
+     "new"
+    ],
+    [
+     "row/planAction",
+     "==",
+     "inbox"
+    ],
+    [
+     "row/title",
+     "==",
+     "توصيات واردة للمراجعة (CSV)"
+    ],
+    [
+     "row/optVals",
+     "==",
+     [
+      "inbox",
+      "skip"
+     ]
+    ],
+    [
+     "summary/childrenNew",
+     "==",
+     1
+    ],
+    [
+     "summary/plansInbox",
+     "==",
+     1
+    ],
+    [
+     "summary/plansActivated",
+     "==",
+     0
+    ],
+    [
+     "children",
+     "==",
+     [
+      "طفل توصيات بس (وهمي)"
+     ]
+    ],
+    [
+     "active_plan",
+     "==",
+     null
+    ],
+    [
+     "versions",
+     "==",
+     [
+      {
+       "status": "inbox",
+       "title": "توصيات واردة للمراجعة (CSV)",
+       "recs": 2
+      }
+     ]
+    ]
+   ]
+  },
+  "ق6": {
+   "type": "new",
+   "name": "«تفعيل» مفروض على صف توصيات بس",
+   "key": "Q6_forced_activate_recs_only",
+   "checks": [
+    [
+     "existing_forced_row",
+     "==",
+     {
+      "planState": "weaker",
+      "planAction": "activate"
+     }
+    ],
+    [
+     "existing/summary/plansInbox",
+     "==",
+     1
+    ],
+    [
+     "existing/summary/plansActivated",
+     "==",
+     0
+    ],
+    [
+     "existing/active_unchanged",
+     "==",
+     true
+    ],
+    [
+     "existing/newest",
+     "==",
+     {
+      "status": "inbox",
+      "title": "توصيات واردة للمراجعة (CSV)"
+     }
+    ],
+    [
+     "new_child/summary/plansInbox",
+     "==",
+     1
+    ],
+    [
+     "new_child/summary/plansActivated",
+     "==",
+     0
+    ],
+    [
+     "new_child/active_plan",
+     "==",
+     null
+    ],
+    [
+     "new_child/versions",
+     "==",
+     [
+      "inbox"
+     ]
+    ],
+    [
+     "same_case/row_before_force",
+     "==",
+     {
+      "planState": "same",
+      "planAction": "skip",
+      "optVals": []
+     }
+    ],
+    [
+     "same_case/summary/plansSame",
+     "==",
+     1
+    ],
+    [
+     "same_case/summary/plansActivated",
+     "==",
+     0
+    ],
+    [
+     "same_case/summary/plansInbox",
+     "==",
+     0
+    ],
+    [
+     "same_case/versions_added",
+     "==",
+     0
+    ],
+    [
+     "same_case/statuses",
+     "==",
+     [
+      "active"
+     ]
+    ],
+    [
+     "same_case/active_hash_unchanged",
+     "==",
+     true
+    ]
+   ],
+   "note": "الحالة «مطابقة» (نفس محتوى الخطة الفعّالة): الاستيراد ما بيحفظش أي إصدار أصلًا ويعدّها «مطابقة»، حتى لو «تفعيل» اتفرض — زي 1.3.0. علشان كده ت3 مش محتاج يغطيها."
+  },
+  "ق7": {
+   "type": "new",
+   "name": "توصيات بس من ملف UTP",
+   "key": "Q7_utp_recs_only",
+   "checks": [
+    [
+     "row/planState",
+     "==",
+     "weaker"
+    ],
+    [
+     "row/planAction",
+     "==",
+     "inbox"
+    ],
+    [
+     "row/title",
+     "==",
+     "توصيات من خطة موحدة (وهمي)"
+    ],
+    [
+     "row/optVals",
+     "==",
+     [
+      "inbox",
+      "skip"
+     ]
+    ],
+    [
+     "summary/plansInbox",
+     "==",
+     1
+    ],
+    [
+     "summary/plansActivated",
+     "==",
+     0
+    ],
+    [
+     "active_unchanged",
+     "==",
+     true
+    ],
+    [
+     "newest",
+     "==",
+     {
+      "status": "inbox",
+      "title": "توصيات من خطة موحدة (وهمي)",
+      "recs": 2
+     }
+    ]
+   ],
+   "note": "ملف .arplan من التطبيق الأول مش متغطي هنا: نفس الكود (اختيارات الصف) لكل أنواع الملفات، والمتغطي UTP بس."
+  },
+  "ق8": {
+   "type": "new",
+   "name": "CSV فيه أهداف أو أنشطة",
+   "key": "Q8_csv_with_goals_or_activities",
+   "checks": [
+    [
+     "rows_with_plan[*]/title",
+     "all==",
+     "خطة علاجية (CSV)"
+    ],
+    [
+     "rows_with_plan[*]/optVals",
+     "all==",
+     [
+      "activate",
+      "inbox",
+      "skip"
+     ]
+    ],
+    [
+     "active_titles",
+     "values_nonnull_all==",
+     "خطة علاجية (CSV)"
+    ],
+    [
+     "summary/plansActivated",
+     "==len",
+     "rows_with_plan"
+    ]
+   ]
+  },
+  "ق9": {
+   "type": "existing",
+   "name": "اسم شبيه بطفل موجود",
+   "where": {
+    "new": [
+     "N13_weak_default_skip",
+     "I7_twins"
+    ],
+    "imp": [
+     "P9_device_with_history"
+    ],
+    "master": [
+     "H1_device_with_history"
+    ],
+    "gate": [
+     "G6_csv_review",
+     "G6_explicit_links",
+     "G6_csv_after_decision",
+     "G6_csv_apply"
+    ]
+   }
+  },
+  "ق10": {
+   "type": "existing",
+   "name": "تكرار جوه الملف، ونفس المعرّف باسم مختلف، وطفل في السلة",
+   "where": {
+    "new": [
+     "N14_infile_ids",
+     "I5_infile_app1"
+    ],
+    "gate": [
+     "G11_review",
+     "G11_default_apply",
+     "G11_default"
+    ],
+    "more": [
+     "S2_trash_path"
+    ]
+   }
+  },
+  "ق11": {
+   "type": "existing",
+   "name": "زرار «مراجعة»",
+   "where": {
+    "review": [
+     "V1_moraga_yusuf",
+     "V2_moraga_noor"
+    ]
+   }
+  },
+  "ق12": {
+   "type": "existing",
+   "name": "محتوى الإصدار الوارد قبل التفعيل",
+   "where": {
+    "review": [
+     "V1_moraga_yusuf",
+     "V2_moraga_noor",
+     "V5_xss_in_version_content",
+     "V8_new_child_recs_only_visible"
+    ]
+   }
+  },
+  "ق13": {
+   "type": "existing",
+   "name": "تفعيل إصدار توصيات بس من صفحة الطفل",
+   "where": {
+    "review": [
+     "V3_activate_recs_only_warns_then_cancel",
+     "V4_activate_with_activities_no_warning"
+    ]
+   }
+  },
+  "ق14": {
+   "type": "new",
+   "name": "تغيير عنوان خطة من محرر الخطة",
+   "key": "Q14_rename_title_in_plan_editor",
+   "checks": [
+    [
+     "versions_added",
+     "==",
+     1
+    ],
+    [
+     "newest",
+     "==",
+     {
+      "status": "active",
+      "title": "خطة يوسف بعنوان معدّل (وهمي)"
+     }
+    ],
+    [
+     "previous_active_now",
+     "==",
+     [
+      {
+       "status": "superseded",
+       "title": "خطة علاجية (CSV)"
+      }
+     ]
+    ],
+    [
+     "hash_same_as_before",
+     "==",
+     true
+    ],
+    [
+     "sessions_unchanged",
+     "==",
+     true
+    ]
+   ]
+  },
+  "ق15": {
+   "type": "existing",
+   "name": "الترميزات",
+   "where": {
+    "gate": [
+     "G1_empty",
+     "G1_empty_children_after",
+     "G1_populated"
+    ],
+    "imp": [
+     "P6_excel_style_csv"
+    ]
+   },
+   "also": "البروفة A2 في الخطوة 4"
+  },
+  "ق16": {
+   "type": "existing",
+   "name": "الفواصل",
+   "where": {
+    "review": [
+     "V6_arabic_semicolon_csv",
+     "V7_same_file_with_commas",
+     "V6_equals_V7"
+    ]
+   }
+  },
+  "ق17": {
+   "type": "existing",
+   "name": "التواريخ",
+   "where": {
+    "gate": [
+     "G1_empty",
+     "G1_populated"
+    ]
+   },
+   "also": "البروفة A3 في الخطوة 4"
+  },
+  "ق18": {
+   "type": "existing",
+   "name": "سطور من غير child_id",
+   "where": {
+    "imp": [
+     "P5_conflict_and_infile"
+    ]
+   }
+  },
+  "ق19": {
+   "type": "existing",
+   "name": "البحث والتشابه بالأسماء العربية",
+   "where": {
+    "new": [
+     "N21_search_any_spelling",
+     "N13_weak_default_skip"
+    ]
+   }
+  },
+  "ق20": {
+   "type": "existing",
+   "name": "الأعداد بعد كل استيراد",
+   "where": {
+    "gate": [
+     "G1_populated",
+     "G3_smaller",
+     "G3_again",
+     "G10_recs_existing",
+     "G10_recs_new"
+    ],
+    "imp": [
+     "P1_csv_roster",
+     "P2_app1_export",
+     "P8_id_stability"
+    ],
+    "alias": [
+     "ids_ok",
+     "children_before_after"
+    ]
+   }
+  },
+  "ق21": {
+   "type": "existing",
+   "name": "الربط التلقائي",
+   "where": {
+    "alias": [
+     "aliases_grew",
+     "local_ids_kept"
+    ],
+    "imp": [
+     "P9_device_with_history"
+    ],
+    "master": [
+     "H1_device_with_history"
+    ]
+   }
+  },
+  "ق22": {
+   "type": "new",
+   "name": "نسخة احتياطية واسترجاع جوه 1.3.2",
+   "key": "Q22_backup_restore_132",
+   "checks": [
+    [
+     "same_children_versions_sessions",
+     "==",
+     true
+    ],
+    [
+     "diff",
+     "==",
+     {}
+    ],
+    [
+     "inbox_versions",
+     "==",
+     3
+    ],
+    [
+     "titles",
+     "==",
+     [
+      "توصيات واردة للمراجعة (CSV)",
+      "خطة علاجية (CSV)"
+     ]
+    ]
+   ]
+  },
+  "ق23": {
+   "type": "new",
+   "name": "الرجوع لـ 1.2.0 ببيانات فيها إصدارات واردة",
+   "key": "Q23_rollback_to_120",
+   "checks": [
+    [
+     "v132",
+     "==",
+     "1.3.2"
+    ],
+    [
+     "v120",
+     "==",
+     "1.2.0"
+    ],
+    [
+     "same_children",
+     "==",
+     true
+    ],
+    [
+     "active_plans_same",
+     "==",
+     true
+    ],
+    [
+     "pages",
+     "==",
+     {
+      "ar:test:r0001": {
+       "inbox_label": true,
+       "error": false
+      },
+      "ar:test:r0008": {
+       "inbox_label": true,
+       "error": false
+      },
+      "ar:test:r0051": {
+       "inbox_label": true,
+       "error": false
+      }
+     }
+    ],
+    [
+     "restore_in_120/children_same",
+     "==",
+     true
+    ],
+    [
+     "restore_in_120/sessions_same",
+     "==",
+     true
+    ],
+    [
+     "restore_in_120/inbox_same",
+     "==",
+     true
+    ]
+   ]
+  },
+  "ق24": {
+   "type": "existing",
+   "name": "الملف الرئيسي (انحدار بس، من غير اختبارات جديدة)",
+   "where": {
+    "master": [
+     "M1_build_master_device",
+     "M2_export_and_inspect",
+     "E1_empty_device",
+     "O1_old_120_refuses"
+    ],
+    "more": [
+     "S4_master_subset",
+     "S5_compat_master_children"
+    ],
+    "alias": [
+     "master_file",
+     "review",
+     "summary"
+    ]
+   }
+  },
+  "ق25": {
+   "type": "not_run",
+   "name": "الملف الرئيسي بعد تفعيل خطة أقل أو توصيات بس",
+   "why": "معلّق على قرار مقترح الملف الرئيسي — ممنوع أي شغل عليه قبل الموافقة"
+  },
+  "ق26": {
+   "type": "existing",
+   "name": "قاعدة البيانات",
+   "where": {
+    "compat": [
+     "C1_write_with_130"
+    ]
+   },
+   "focus": "db_version = 2"
+  },
+  "ق27": {
+   "type": "existing",
+   "name": "جلسات بعد الاستيراد (المحاكي)",
+   "where": {
+    "12": [
+     "pairing",
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "T5"
+    ]
+   }
+  },
+  "ق28": {
+   "type": "new",
+   "name": "محتوى رسالة المزامنة (المحاكي)",
+   "key": "Q28_sync_payload_and_Q29_empty_session",
+   "checks": [
+    [
+     "top_keys",
+     "==",
+     [
+      "app",
+      "device",
+      "format",
+      "kind",
+      "sentAt",
+      "sessions",
+      "stats",
+      "token",
+      "v"
+     ]
+    ],
+    [
+     "forbidden_keys_found",
+     "==",
+     []
+    ],
+    [
+     "app_versions",
+     "==",
+     [
+      "1.3.2"
+     ]
+    ],
+    [
+     "posts",
+     ">=",
+     1
+    ]
+   ]
+  },
+  "ق29": {
+   "type": "new",
+   "name": "جلسة على خطة توصيات بس بعد تفعيلها (المحاكي)",
+   "key": "Q28_sync_payload_and_Q29_empty_session",
+   "checks": [
+    [
+     "q29/activation_confirm_has_warning",
+     "==",
+     true
+    ],
+    [
+     "q29/noor_activities_on_device",
+     "==",
+     0
+    ],
+    [
+     "q29/noor_sent",
+     ">=",
+     1
+    ],
+    [
+     "q29/noor_sent_activities[*]",
+     "all==",
+     0
+    ],
+    [
+     "q29/sheet_rows_for_noor",
+     ">=",
+     1
+    ],
+    [
+     "q29/sync_err",
+     "==",
+     ""
+    ]
+   ]
+  },
+  "ق30": {
+   "type": "existing",
+   "name": "المحاكي وقف ورجع",
+   "where": {
+    "12": [
+     "T6",
+     "T7",
+     "T8"
+    ],
+    "extra": [
+     "lost_reply"
+    ]
+   }
+  },
+  "ق31": {
+   "type": "rehearsal",
+   "name": "عزل نسخة التجربة",
+   "where": "الخطوة 4 — بروفة الحزمة الجديدة نفسها",
+   "expect": "نفس نتايج بروفة الخطوة 7 في العزل والأقفال، مع اسم الملفات ورقم الإصدار والتخزين الجديد"
+  },
+  "ق32": {
+   "type": "device",
+   "name": "ملفات محفوظة من Excel نفسه",
+   "status": "غير منفذ — على جهازك"
+  },
+  "ق33": {
+   "type": "device",
+   "name": "مراجعة ملف التطبيق الأول",
+   "status": "غير منفذ — على جهازك"
+  },
+  "ق34": {
+   "type": "device",
+   "name": "تسجيل جلسة",
+   "status": "غير منفذ — على جهازك"
+  },
+  "ق35": {
+   "type": "device",
+   "name": "التطبيق الحقيقي قبل وبعد",
+   "status": "غير منفذ — على جهازك"
+  },
+  "ق36": {
+   "type": "existing_all",
+   "name": "المجموعات العشرة",
+   "expect": "كل حقل في الـ10 مجموعات زي المراقبة، ما عدا V وO وW"
+  },
+  "ق37": {
+   "type": "guard",
+   "name": "الملفات الأصلية الـ207 والتطبيق الأول",
+   "expect": "بصمات /home/claude/final (207 ملف) زي 1 ديسمبر، وdev130 وlab130 ما اتغيّروش من بداية الشغل"
+  },
+  "ق38": {
+   "type": "new",
+   "name": "أحجام كبيرة (أرقام جهاز المعمل)",
+   "key": "Q38_large_data",
+   "checks": [
+    [
+     "thresholds_sha256",
+     "==",
+     "e301e8d5dc1aa9774913ef938f3101314f9729f2c62873ed619e6e40d29d497a"
+    ],
+    [
+     "within[*]",
+     "all==",
+     true
+    ],
+    [
+     "counts",
+     "==",
+     {
+      "children": 200,
+      "active_plans": 200,
+      "sessions": 5000
+     }
+    ],
+    [
+     "page_errors",
+     "==",
+     []
+    ]
+   ]
+  }
+ }
+}
