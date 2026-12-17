@@ -1,0 +1,60 @@
+name: Trial Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Build isolated trial
+        env:
+          AR_CHANNEL: trial
+        run: |
+          python App2/source/build.py
+          mkdir site
+          cp App2/source/dist-trial/AR-Session-Tracker-TRIAL.html site/index.html
+          sha256sum site/index.html
+      - name: Test C3 sheet in local emulator
+        run: |
+          node tests/c3/test_gas_c3.js App3/apps-script-c3 results.json
+          node -e "const r=require('./results.json'); if(r.total<11 || r.passed!==r.total) process.exit(1)"
+      - name: Test trial in Chrome
+        run: |
+          python -m pip install playwright==1.55.0
+          python tests/check_trial.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

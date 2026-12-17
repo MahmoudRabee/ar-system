@@ -6,3 +6,4 @@ App2/source/dist-*/
 .env*
 *.pem
 *.key
+/site/

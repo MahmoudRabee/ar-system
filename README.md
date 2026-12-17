@@ -21,5 +21,8 @@ Get-FileHash App2/source/dist-trial/AR-Session-Tracker-TRIAL.html
 
 Expected SHA-256 is `cc3885ca17b91876064854301ef6bcc28564a0a153cae80c1239519510295059`.
 
-Use fictional data only. Trial storage is separate and sheet sync is disabled. GitHub Pages serves the verified trial from docs/index.html. Copy the rebuilt trial there after checking its hash.
+## Automatic deployment
 
+Every push to main runs Trial Pages. It builds App2 with AR_CHANNEL=trial, checks the C3 sheet emulator suite and opens the trial in Chrome with isolated storage. Only a successful run can publish the generated index.html to https://mahmoudrabee.github.io/ar-system/. Use fictional data only. Sheet sync is disabled.
+
+To retest the same commit, open Actions > Trial Pages > Run workflow and choose main. The SHA-256 above is the original r4 reference and will change when the application changes.
