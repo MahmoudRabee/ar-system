@@ -1,0 +1,732 @@
+{
+  "C3": {
+    "path": "c31r4-c31-C3-S3/out/results-c31.json",
+    "sha256": "54deb099c38964e75e7fd24feedf8772fcaee11e82960d71a89f4fe85cd1921b",
+    "page_error_count": 0,
+    "rows": {
+      "G01": {
+        "ok": false,
+        "passed": 2,
+        "total": 7
+      },
+      "G02": {
+        "ok": false,
+        "passed": 2,
+        "total": 8
+      },
+      "G03": {
+        "ok": false,
+        "passed": 4,
+        "total": 7
+      },
+      "G04": {
+        "ok": false,
+        "passed": 2,
+        "total": 5
+      },
+      "G05": {
+        "ok": false,
+        "passed": 2,
+        "total": 5
+      },
+      "G06": {
+        "ok": false,
+        "passed": 5,
+        "total": 7
+      },
+      "G07": {
+        "ok": false,
+        "passed": 3,
+        "total": 6
+      },
+      "G08": {
+        "ok": false,
+        "passed": 1,
+        "total": 3
+      },
+      "G09": {
+        "ok": false,
+        "passed": 2,
+        "total": 3
+      },
+      "G10": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G11": {
+        "ok": false,
+        "passed": 3,
+        "total": 5
+      },
+      "G12": {
+        "ok": false,
+        "passed": 6,
+        "total": 10
+      },
+      "G13": {
+        "ok": false,
+        "passed": 3,
+        "total": 6
+      },
+      "G14": {
+        "ok": true,
+        "passed": 4,
+        "total": 4
+      },
+      "G15": {
+        "ok": false,
+        "passed": 5,
+        "total": 6
+      },
+      "G16": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G17": {
+        "ok": false,
+        "passed": 5,
+        "total": 6
+      },
+      "G18": {
+        "ok": false,
+        "passed": 6,
+        "total": 8
+      },
+      "G19": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G20": {
+        "ok": false,
+        "passed": 7,
+        "total": 8
+      },
+      "G21": {
+        "ok": true,
+        "passed": 10,
+        "total": 10
+      }
+    }
+  },
+  "R1": {
+    "path": "c31r4-c31-R1-S3/out/results-c31.json",
+    "sha256": "c35629ea9ef13a8966aa31954c9b4d1efde5c7f2fef3103b80cd6f58d54b1af9",
+    "page_error_count": 0,
+    "rows": {
+      "G01": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G02": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G03": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G04": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G05": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G06": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G07": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G08": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G09": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G10": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G11": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G12": {
+        "ok": false,
+        "passed": 8,
+        "total": 10
+      },
+      "G13": {
+        "ok": false,
+        "passed": 5,
+        "total": 6
+      },
+      "G14": {
+        "ok": true,
+        "passed": 4,
+        "total": 4
+      },
+      "G15": {
+        "ok": false,
+        "passed": 5,
+        "total": 6
+      },
+      "G16": {
+        "ok": false,
+        "passed": 4,
+        "total": 5
+      },
+      "G17": {
+        "ok": false,
+        "passed": 5,
+        "total": 6
+      },
+      "G18": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G19": {
+        "ok": false,
+        "passed": 6,
+        "total": 7
+      },
+      "G20": {
+        "ok": false,
+        "passed": 6,
+        "total": 8
+      },
+      "G21": {
+        "ok": false,
+        "passed": 8,
+        "total": 10
+      }
+    }
+  },
+  "R2": {
+    "path": "c31r4-c31-R2-S3/out/results-c31.json",
+    "sha256": "2ff02d05fbf0e4c1f97087acb2ac4e3a85ec21731088d252ede98d843b1e4272",
+    "page_error_count": 1,
+    "rows": {
+      "G01": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G02": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G03": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G04": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G05": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G06": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G07": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G08": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G09": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G10": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G11": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G12": {
+        "ok": true,
+        "passed": 10,
+        "total": 10
+      },
+      "G13": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G14": {
+        "ok": true,
+        "passed": 4,
+        "total": 4
+      },
+      "G15": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G16": {
+        "ok": false,
+        "passed": 4,
+        "total": 5
+      },
+      "G17": {
+        "ok": false,
+        "passed": 4,
+        "total": 6
+      },
+      "G18": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G19": {
+        "ok": false,
+        "passed": 6,
+        "total": 7
+      },
+      "G20": {
+        "ok": false,
+        "passed": 6,
+        "total": 8
+      },
+      "G21": {
+        "ok": false,
+        "passed": 9,
+        "total": 10
+      }
+    }
+  },
+  "R3": {
+    "path": "c31r4-c31-R3-S3/out/results-c31.json",
+    "sha256": "d5f1c6a0171a7b9588fc76033eeb8a9456ac7e86bac4853fc27ad0c8caa0a881",
+    "page_error_count": 0,
+    "rows": {
+      "G01": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G02": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G03": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G04": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G05": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G06": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G07": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G08": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G09": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G10": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G11": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G12": {
+        "ok": true,
+        "passed": 10,
+        "total": 10
+      },
+      "G13": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G14": {
+        "ok": true,
+        "passed": 4,
+        "total": 4
+      },
+      "G15": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G16": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G17": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G18": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G19": {
+        "ok": false,
+        "passed": 4,
+        "total": 7
+      },
+      "G20": {
+        "ok": false,
+        "passed": 6,
+        "total": 8
+      },
+      "G21": {
+        "ok": false,
+        "passed": 9,
+        "total": 10
+      }
+    }
+  },
+  "R4": {
+    "path": "c31r4-c31-R4-S3/out/results-c31.json",
+    "sha256": "da8edcc5fb3c218d45d47df36ba4b83158665b70efae231cf038c022a80c3a75",
+    "page_error_count": 0,
+    "rows": {
+      "G01": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G02": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G03": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G04": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G05": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G06": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G07": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G08": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G09": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G10": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G11": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G12": {
+        "ok": true,
+        "passed": 10,
+        "total": 10
+      },
+      "G13": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G14": {
+        "ok": true,
+        "passed": 4,
+        "total": 4
+      },
+      "G15": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G16": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G17": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G18": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G19": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G20": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G21": {
+        "ok": true,
+        "passed": 10,
+        "total": 10
+      }
+    }
+  },
+  "R4-repeat": {
+    "path": "c31r4-c31-R4-S3-again/out/results-c31.json",
+    "sha256": "c3ead9bb750719e8d336d61bf87ca92a16a4fe3adc5d6ec16776dde0996d619a",
+    "page_error_count": 0,
+    "rows": {
+      "G01": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G02": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G03": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G04": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G05": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G06": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G07": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G08": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G09": {
+        "ok": true,
+        "passed": 3,
+        "total": 3
+      },
+      "G10": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G11": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G12": {
+        "ok": true,
+        "passed": 10,
+        "total": 10
+      },
+      "G13": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G14": {
+        "ok": true,
+        "passed": 4,
+        "total": 4
+      },
+      "G15": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G16": {
+        "ok": true,
+        "passed": 5,
+        "total": 5
+      },
+      "G17": {
+        "ok": true,
+        "passed": 6,
+        "total": 6
+      },
+      "G18": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G19": {
+        "ok": true,
+        "passed": 7,
+        "total": 7
+      },
+      "G20": {
+        "ok": true,
+        "passed": 8,
+        "total": 8
+      },
+      "G21": {
+        "ok": true,
+        "passed": 10,
+        "total": 10
+      }
+    }
+  },
+  "r4-S1": {
+    "path": "c31r4-reg-c3-R4-S1/out/results-c3.json",
+    "sha256": "4219f1ee234a51d1169a05f7b11e990bf61df52a62d2c82c8112d181c6ff11b8",
+    "outcomes": {
+      "C01": false,
+      "C02": false,
+      "C03": true,
+      "C04": true,
+      "C05": false,
+      "C06": false,
+      "C07": true,
+      "C08": false,
+      "C09": false,
+      "C10": false,
+      "C11": true,
+      "C12": true,
+      "C13": false,
+      "C14": false,
+      "C15": true,
+      "C16": true,
+      "C17": false,
+      "C18": false,
+      "C19": true,
+      "C20": false,
+      "C21": true,
+      "C22": null,
+      "L1": null
+    }
+  },
+  "r4-S3": {
+    "path": "c31r4-reg-c3-R4-S3/out/results-c3.json",
+    "sha256": "3f23ee4c2d59aed351710235fc9aca24bb093bd1b87c6b48e581fb24d9162a6d",
+    "outcomes": {
+      "C01": true,
+      "C02": true,
+      "C03": true,
+      "C04": true,
+      "C05": true,
+      "C06": true,
+      "C07": true,
+      "C08": true,
+      "C09": true,
+      "C10": true,
+      "C11": true,
+      "C12": true,
+      "C13": true,
+      "C14": true,
+      "C15": true,
+      "C16": true,
+      "C17": true,
+      "C18": true,
+      "C19": true,
+      "C20": true,
+      "C21": true,
+      "C22": null,
+      "L1": null
+    }
+  }
+}
