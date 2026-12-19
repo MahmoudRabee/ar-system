@@ -53,6 +53,42 @@ const Sync={
     return {url:String(o.u),token:String(o.t),centerId:String(o.c&&o.c.id||""),centerName:String(o.c&&o.c.n||""),specialist:String(o.s||"").slice(0,80),sheet:String(o.sh||"").slice(0,120),owner:String(o.o||"").slice(0,120),pairingId:String(o.p||"").slice(0,20),code:"AR1."+m[1]};
   },
   async scopeOf(url){return "u"+(await U.sha256(String(url||""))).slice(0,12)},
+  async currentPair(cfg){
+    const live=(await DB.get("meta","sync"))?.v;
+    if(!cfg?.enabled||!live?.enabled||live.url!==cfg.url||live.token!==cfg.token||
+       (live.centerId||"")!==(cfg.centerId||"")||this.scope!==await this.scopeOf(cfg.url))
+      throw Error("اتغير الربط. اقفل التبويبات القديمة وافتح التطبيق من جديد.");
+  },
+  async deleteHash(r){
+    return U.sha256(U.canon({id:r.id,rev:r.rev,upd:r.upd,del:1,childId:r.childId,p:await Codec.dec(r.p)}))
+  },
+  // Only fresh readback authorizes purge. Never silently forward a tombstone
+  // to a replacement sheet. No sheet credentials are persisted with a session.
+  async verifyDeletes(rows,cfg){
+    if(!rows.length)return new Map();
+    await this.currentPair(cfg);
+    const scope=await this.scopeOf(cfg.url);
+    const expected=new Map();
+    for(const r of rows){
+      if(!r.del||r.deleteScope&&r.deleteScope!==scope)throw Error("destination");
+      expected.set(r.id,await this.deleteHash(r))
+    }
+    for(let i=0;i<rows.length;i+=this.VERIFY){
+      const part=rows.slice(i,i+this.VERIFY);
+      const query=part.map(r=>({id:r.id,rev:r.rev,upd:r.upd}));
+      const body=await this.body("ping",[],query);
+      await this.currentPair(cfg);
+      if(body.token!==cfg.token)throw Error("pair");
+      const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
+      if(!reply.ok||!Array.isArray(reply.checks))throw Error("unverified");
+      for(const r of part){
+        const found=reply.checks.filter(c=>c.id===r.id), c=found[0];
+        if(found.length!==1||c.have!==r.rev||c.match!==true||c.stored?.deleted!==true||c.stored.rev!==r.rev||
+           c.stored.deleteDigest!==expected.get(r.id))throw Error("not deleted")
+      }
+    }
+    return expected;
+  },
   async pair(info){
     if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
     const prev=this.cfg(),c={enabled:true,url:info.url,token:info.token,centerId:info.centerId,centerName:info.centerName,specialist:info.specialist,sheet:info.sheet,owner:info.owner,pairingId:info.pairingId,
@@ -90,6 +126,7 @@ const Sync={
   async dirty(all){
     const revs=new Map();
     await DB.tx(["sessions"],"readonly",S=>{const c=S.sessions.index("rev").openKeyCursor();c.onsuccess=()=>{const cur=c.result;if(!cur)return;revs.set(cur.primaryKey,cur.key);cur.continue()}});
+    for(const id of await Repo.legacyConflictIds())revs.delete(id);
     this.revs=revs;this.revsLoaded=true; /* (C3.1) نفس الأرقام اللي الشاشات بتحسب منها */
     await this.loadAcks();const out=[],iss={rejected:0,unconfirmed:0};
     /* (C3) جلسة اتعلّمت «محتاج تأكيد» وقت ما الشيت ما كانش بيحكم: بتتبعت تاني مرة واحدة أول ما الشيت يبقى بيحكم (api ≥ 2) */
@@ -133,7 +170,7 @@ const Sync={
      بيتبعت دايماً (الشيت القديم بيتجاهله) — علشان أول ping بعد تحديث الشيت يفحص على طول من غير ما يستنى الدورة اللي بعدها. */
   async verifyList(){
     const c=[...this.acks.values()].filter(a=>a&&a.u===this.scope&&a.rev!=null&&!(a.q&&a.q.u===this.scope&&a.q.rev>=a.rev)&&!(a.t&&a.t.rev>a.rev)).sort((x,y)=>String(x.vt||"").localeCompare(String(y.vt||""))).slice(0,this.VERIFY*2);
-    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r)continue;const s=this.stateOf(a.id,r.rev);
+    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
       if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||""})}
     return out.length?out:null},
   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
@@ -181,7 +218,7 @@ const Sync={
       next:String(s.next||"").slice(0,1000),flag:!!s.flag,legacy:!!(s.source&&s.source.type==="ar-assessment-legacy"),createdAt:s.createdAt||"",updatedAt:s._upd||s.updatedAt||"",appVersion:APP.version};
   },
   async stats(){let persisted=null;try{persisted=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null}catch(e){}
-    return {pending:this.pending,sessionsToday:await DB.count("sessions","date",IDBKeyRange.only(U.today())),lastExternalAt:(Meta.get("backup",{})||{}).lastExternalAt||"",children:Repo.childList().length,standalone:UI.isStandalone(),persisted}},
+    return {pending:this.pending,sessionsToday:(await Repo.sessions({date:U.today()})).length,lastExternalAt:(Meta.get("backup",{})||{}).lastExternalAt||"",children:Repo.childList().length,standalone:UI.isStandalone(),persisted}},
   async body(kind,sessions,verify){const cfg=this.cfg(),st=Meta.settings();
     const b={format:this.FORMAT,v:this.V,kind,token:cfg.token,app:{name:APP.name,version:APP.version,build:APP.build},
       device:{id:Meta.get("device",""),specialist:st.specialist||cfg.specialist||"",centerId:cfg.centerId||"",centerName:cfg.centerName||""},sentAt:U.now(),stats:await this.stats(),sessions};
@@ -212,7 +249,10 @@ const Sync={
         const ids=await this.dirty(manual);this.pending=this.pendingN;this.emit();
         const todo=ids.filter(id=>!this.bad.has(id)&&!skip.has(id)).sort((a,b)=>tAt(a)-tAt(b)); /* جلسة اتعذّر تجهيزها (نادر جداً) ما توقفش الباقي */
         if(!todo.length){if(manual||Date.now()-this.lastPing>this.HEARTBEAT)await this.send("ping",[],await this.verifyList());break}
-        const ps=[];for(const id of todo.slice(0,this.BATCH)){try{const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
+        const ps=[];for(const id of todo.slice(0,this.BATCH)){try{
+          const row=await DB.get("sessions",id);
+          if(row?.del&&row.deleteScope&&row.deleteScope!==this.scope){skip.add(id);continue}
+          const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
         if(!ps.length)continue;
         await this.send("sessions",ps);
         ps.forEach(p=>{if(!this.acked(p.id,p.rev))skip.add(p.id)});
@@ -231,31 +271,48 @@ const Sync={
   async send(kind,sessions,verify){
     if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
     const cfg=this.cfg();
+    await this.currentPair(cfg);
     const requestScope=sessions.some(p=>p.del)?await this.scopeOf(cfg.url):null;
     this.setSt({lastTryAt:U.now()});
     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
     const pre=new Map(),oldT=new Map();
     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
+        if(p.del){
+          if(!r?.del||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope&&r.deleteScope!==requestScope)
+            throw Error("الحذف معلّق. أعد ربط الشيت الأصلي وجرّب تاني.");
+          p.deleteDigest=await this.deleteHash(r)
+        }
         pre.set(p.id,{h,upd:r&&r.upd||"",tried:!!(o.t&&o.t.rev===p.rev&&h&&o.t.h===h)});oldT.set(p.id,o.t||null);o.t={rev:p.rev,h,at:U.now()};recs.push(o)}
       await this.record(recs)}
-    let j;try{j=await this.transport.post(cfg.url,await this.body(kind,sessions,verify),this.TIMEOUT)}
+    let j;try{
+      const body=await this.body(kind,sessions,verify);
+      await this.currentPair(cfg);
+      if(body.token!==cfg.token)throw Error("الربط اتغير");
+      j=await this.transport.post(cfg.url,body,this.TIMEOUT);
+      await this.currentPair(cfg)
+    }
     catch(e){/* الطلب ما وصلش للشيت أكيد (الجهاز أوفلاين، أو الشيت رفض الطلب كله قبل ما يسجل) = مش «محاولة سابقة يمكن تكون وصلت».
                 غير كده (انقطاع بعد الإرسال أو تأخير) الطلب ممكن يكون اتسجل، فبنفتكره علشان رد «نفس رقم المراجعة» بعدين ما يتحسبش تعارض */
       const never=(typeof navigator!=="undefined"&&navigator.onLine===false)||e.kind==="auth"||e.kind==="busy"||(e.kind==="server"&&e.code&&e.code!=="SERVER"&&e.code!=="HTTP");
       if(never&&sessions.length)await this.record(sessions.map(p=>{const o=Object.assign({},this.acks.get(p.id)||{id:p.id}),ot=oldT.get(p.id);if(ot)o.t=ot;else delete o.t;return o}));
       throw e}
-    this.lastPing=Date.now();
+    if(kind==="ping")this.lastPing=Date.now();
     const u=this.scope,now=U.now(),got=new Map(),api=+(j.sync&&j.sync.api)||1;(j.acks||[]).forEach(a=>{if(a&&a.id!=null&&!got.has(String(a.id)))got.set(String(a.id),a)});
     const out=[],rej=[];let ok=0;
     for(const p of sessions){const a=got.get(String(p.id)),rev=p.rev,pp0=pre.get(p.id)||{},o=Object.assign({},this.acks.get(p.id)||{id:p.id});
       /* (C3 مراجعة) «الرد ضاع» بس لو المحاولة السابقة للنسخة دي ما اتسجلهاش أي نتيجة (مش إعادة إرسال لرابط جديد بعد ما وصلت) */
       const pp=Object.assign({},pp0,{tried:!!pp0.tried&&!(o.rev!=null&&o.rev>=rev)});
       const acceptedDelete=!!(p.del&&a&&a.rev===rev&&requestScope===u&&pp.upd===p.updatedAt&&
-        (a.status==="inserted"||a.status==="updated")&&a.match!==false);
+        (a.status==="inserted"||a.status==="updated"||
+           (a.status==="same"&&a.match===true&&a.stored?.deleted===true&&a.stored.rev===rev&&
+             !!p.deleteDigest&&a.stored.deleteDigest===p.deleteDigest))&&a.match!==false);
       if(p.del&&a&&!acceptedDelete&&
           (a.status==="inserted"||a.status==="updated"||(a.status==="same"&&a.match!==false))){
         // The current server cannot prove a tombstone from a same-second timestamp.
         o.q={rev,st:"unverified",why:"deletion",u,at:now,api}
+      }else if(acceptedDelete){
+        Object.assign(o,{rev,u,at:now,st:a.status,h:pp.h,pu:pp.upd,vt:now,how:"sent"});
+        delete o.div;delete o.srv;delete o.sv;delete o.q;ok++
       }else if(!a){/* الشيت ما ردّش على الجلسة دي (مثلاً معرّفها اتقص) */const q=o.q&&o.q.u===u&&o.q.rev===rev&&o.q.st==="noack"?o.q:null;o.q={rev,st:"noack",miss:(q?q.miss:0)+1,u,at:now}}
       else{const st=a.status;
         if(st==="inserted"||st==="updated"){Object.assign(o,{rev,u,at:now,st,h:pp.h,pu:pp.upd,vt:now,how:pp.tried?"retry":"sent"});delete o.div;delete o.srv;delete o.sv;delete o.q;ok++}
@@ -269,7 +326,7 @@ const Sync={
       // Only a write receipt for this exact tombstone proves acceptance.
       // "same" on the existing server compares timestamps rounded to seconds.
       if(acceptedDelete){
-        o.deleteAck={u,rev,upd:pp.upd}
+        o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest}
       }else if(!p.del||o.div||o.q)delete o.deleteAck;
       out.push(o)}
     await this.record(out);
@@ -299,6 +356,7 @@ const Sync={
   async loadRevs(){const m=new Map(),w=new Map();
     await DB.tx(["sessions"],"readonly",S=>{const c=S.sessions.index("rev").openKeyCursor();c.onsuccess=()=>{const cur=c.result;if(!cur)return;m.set(cur.primaryKey,cur.key);cur.continue()};
       const d=S.sessions.index("child_date").openKeyCursor();d.onsuccess=()=>{const cur=d.result;if(!cur)return;w.set(cur.primaryKey,cur.key);cur.continue()}});
+    for(const id of await Repo.legacyConflictIds()){m.delete(id);w.delete(id)}
     this.revs=m;this.where=w;this.revsLoaded=true;return m},
   tally(){const c={delivered:0,diverged:0,unconfirmed:0,rejected:0,pending:0,total:0,ids:{diverged:[],unconfirmed:[],rejected:[]}};
     this.revs.forEach((rev,id)=>{const s=this.stateOf(id,rev);c[s]++;c.total++;if(c.ids[s])c.ids[s].push(id)});return c},
@@ -314,7 +372,22 @@ const Sync={
     if(st.errKind)return Object.assign(o,{k:"err"});
     return Object.assign(o,{k:"ok"})},                                   /* كل جلسة على الجهاز وصلت، وآخر اتصال نجح */
   allDelivered(){return this.state().k==="ok"},
-  healthy(){if(!this.on()||!this.revsLoaded||this.st().errKind)return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
+  pendingExpired(){
+    // Pending is harmless for a short write. Age each revision independently.
+    const now=Date.now(),pending=new Map();
+    let wait=Infinity;
+    for(const [id,rev] of this.revs){
+      if(this.stateOf(id,rev)!=="pending")continue;
+      const prev=this.pendingAge?.get(id),since=prev?.rev===rev?prev.since:now;
+      pending.set(id,{rev,since});
+      wait=Math.min(wait,this.HEARTBEAT-(now-since))
+    }
+    this.pendingAge=pending;
+    clearTimeout(this.ageTimer);
+    if(wait>0&&Number.isFinite(wait))this.ageTimer=setTimeout(()=>this.emit(),wait+10);
+    return wait<=0
+  },
+  healthy(){if(!this.on()||!this.revsLoaded||this.st().errKind||this.pendingExpired())return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
   cnt(n){return n+" "+(n===1?"جلسة":"جلسات")},
   issueText(c){const p=[];if(c.diverged)p.push("عليها نسخة تانية في الشيت: "+c.diverged);if(c.unconfirmed)p.push("الشيت ما أكدش استلامها: "+c.unconfirmed);
     if(c.rejected)p.push("الشيت رفضها: "+c.rejected);return p.join(" · ")},

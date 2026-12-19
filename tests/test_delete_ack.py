@@ -21,7 +21,7 @@ CONTRACT = """async ([code,mode])=>{
  }
  if(mode!=='child-active')await R.setDeleted('sessions',id,true,'session');
  if(mode.startsWith('child'))await R.setDeleted('children',childId,true,'child');
- if(['confirmed','child-confirmed','restore-again','scope-change','diverged','unpaired'].includes(mode)){
+ if(['confirmed','child-confirmed','child-race','restore-again','scope-change','diverged','unpaired'].includes(mode)){
     await S.run(true);
     if((await window.mockPost(null)).active!==0)throw Error('mock deletion missing');
  }
@@ -44,6 +44,11 @@ CONTRACT = """async ([code,mode])=>{
    }))})};
    await S.run(true);
  }
+ if(mode==='child-race')S.transport={post:async(_,body)=>{
+   const reply=await window.mockPost(body);
+   await DB.tx(['drafts'],'readwrite',s=>s.drafts.put({key:'late',childId}));
+   return reply
+ }};
  let error='';
  try{if(mode.startsWith('child'))await R.purgeChild(childId);else await purge()}
  catch(e){error=e.code||e.message}
@@ -63,9 +68,11 @@ if __name__ == "__main__":
         browser=pw.chromium.launch(channel="chrome")
         for case in sys.argv[2:] or ("pending","confirmed","restore-again","scope-change","diverged","same",
                      "rejected","wrong-rev","unknown","offline-only","unpaired","unlink-pending",
-                     "child-pending","child-active","child-confirmed","unlink-before-send","negative-match"):
+                     "child-race","child-pending","child-active","child-confirmed","unlink-before-send","negative-match"):
             r=observe(browser,data,case,CONTRACT)
-            block=case not in ("confirmed","offline-only","unpaired","child-confirmed")
+            # Batch 2 mandates immediate revalidation even after an earlier
+            # acknowledgement. "unpaired" cannot pass until the original is linked.
+            block=case not in ("confirmed","offline-only","child-confirmed")
             ok=(r["kept"]==block and r["child"]==(case!="child-confirmed")
                 and r["error"]==("DELETE_NOT_CONFIRMED" if block else "")
                 and (case!="pending" or r["undo"])

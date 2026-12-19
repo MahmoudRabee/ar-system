@@ -187,12 +187,18 @@ Views._impReview=(v,st)=>{const {res,rows}=st,src=res.source||{};
 
 /* ---------------- النسخ الاحتياطي والاستعادة ---------------- */
 Views.backup=async(v)=>{
+  const isolated=await Backup.quarantine(),legacy=await Repo.legacyConflictIds();
+  const unresolved=isolated.length+legacy.size;
   const b=Meta.get("backup",{}),snaps=await Backup.snapshots(),fs=Backup.fsSupported(),dir=Meta.get("backupDir",null),dirState=await Backup.folderState();
   let persisted=null,est=null;try{persisted=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null;est=navigator.storage&&navigator.storage.estimate?await navigator.storage.estimate():null}catch(e){}
   const nS=await DB.count("sessions"),nC=Repo.childList().length,ext=b.lastExternalAt,days=ext?U.daysAgo(ext.slice(0,10)):null,st=Meta.settings();
   const extOk=ext&&days<st.reminderDays&&(b.changesSinceExternal||0)<st.reminderChanges;
   const L=(ok,t,d)=>'<li class="'+(ok===true?"ok":ok===false?"no":"mid")+'"><span class="li-i">'+(ok===true?"✓":ok===false?"!":"•")+'</span><div><b>'+t+'</b><small>'+d+'</small></div></li>';
   v.innerHTML='<section class="hero"><div class="hero-t"><h1>النسخ الاحتياطي والاستعادة</h1><p>'+nC+' طفل · '+nS+' جلسة على هذا الجهاز</p></div></section>'
+   +'<div class="card"><h2>تعارضات غير محسومة ('+unresolved+')</h2>'
+   +(unresolved?'<p>النسخ دي معزولة عن المزامنة والتقارير والتقدم. احتفظ بنسخة خارجية للمراجعة.</p><details><summary>عرض المعرّفات</summary><ul>'
+     +isolated.map(x=>'<li>'+E(x.store)+' · <bdi>'+E(x.record.id)+'</bdi></li>').join("")
+     +[...legacy].map(id=>'<li>جلسة قديمة · <bdi>'+E(id)+'</bdi></li>').join("")+'</ul></details>':'')+'</div>'
    +'<div class="card"><h2>🛡️ طبقات حماية بياناتك</h2><ul class="layers">'
    +L(true,"1 · حفظ مؤكَّد على الجهاز","كل جلسة بتتكتب في قاعدة بيانات المتصفح (IndexedDB) في معاملة واحدة، وبعدها بنقرأها تاني ونطابقها قبل ما نقول «تم الحفظ».")
    +L(true,"2 · مسودة تلقائية أثناء الكتابة","النموذج بيتحفظ كمسودة كل نص ثانية تقريباً؛ لو الصفحة اتقفلت أو النت قطع ترجع تكمل.")
@@ -223,7 +229,7 @@ Views.backup=async(v)=>{
 /* ---------------- سلة المحذوفات ---------------- */
 function purgeError(e){
   if(e.code==="DELETE_NOT_CONFIRMED"){
-    UI.toast("الحذف النهائي متوقف لحد تأكيد حذف كل جلسة من الشيت المرتبط. تقدر تسترجع من السلة. لو فيه جلسات نشطة للطفل استرجع الطفل الأول.","warn",9500);
+    UI.toast("الحذف معلّق. استرجع الطفل لو عنده جلسات نشطة. اتصل بالشيت الأصلي واضغط إرسال الآن ثم أعد المحاولة، أو استرجع من السلة.","warn",9500);
     return
   }
   UI.toast("فشل الحذف: "+(e.message||e),"bad")
@@ -231,7 +237,7 @@ function purgeError(e){
 Views.trash=async(v)=>{
   const kids=Repo.childList(true).filter(c=>c._del),sess=(await Repo.sessions({includeDeleted:true})).filter(s=>s._del);
   const drafts=[];for(const r of await DB.getAll("drafts")){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
-  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. الجلسة المرتبطة بتفضل في السلة لحد تأكيد الشيت لحذفها. بعدها تقدر تختار الحذف النهائي بنفسك.</p></div></section>'
+  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. للحذف النهائي لازم تأكيد جديد من الشيت الأصلي. لو الربط اتغيّر ارجع للشيت الأصلي واضغط إرسال الآن، أو استرجع الجلسة.</p></div></section>'
    +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(c=>'<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> <small class="muted">'+((Repo.stats.get(c.id)||{}).count||0)+' جلسة</small></span><span class="row"><button class="btn sm" data-a="restoreChild" data-id="'+E(c.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeChild" data-id="'+E(c.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
    +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(s=>'<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small></span><span class="row"><button class="btn sm" data-a="restoreSession" data-id="'+E(s.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeSession" data-id="'+E(s.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
    +'<div class="card"><h2>مسودات متجاهَلة ('+drafts.length+')</h2>'+(drafts.length?drafts.map(d=>'<div class="snap"><span><b>'+E((Repo.children.get(d.childId)||{}).name||"؟")+'</b> · '+E(d.kind==="plan"?"مسودة خطة":"مسودة جلسة "+U.fmtDate(d.date))+' <small class="muted">'+E(U.fmtDT(d._delAt))+'</small></span><span class="row"><button class="btn sm" data-a="restoreDraft" data-id="'+E(d._key)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeDraft" data-id="'+E(d._key)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>';
@@ -254,7 +260,7 @@ Views.settings=async(v)=>{
    +'<div class="card"><h2>🧩 التخصصات (Modules)</h2><p class="muted">التطبيق مبني بوحدات: كل تخصص بيعرّف مقياس الاستجابة ومكتبة الأنشطة الخاصة به من غير ما يغيّر النواة أو البيانات.</p><ul class="mods">'
    +Domains.list.map(d=>'<li><b>'+E(d.label)+'</b> <span class="tag '+(d.status==="ready"?"ok":"")+'">'+(d.status==="ready"?"متاح":"قريباً — البنية جاهزة")+'</span>'+(d.library?'<small class="muted"> · مكتبة '+d.library.items.length+' نشاط</small>':'')+'</li>').join("")+'</ul></div>'
    +'<div class="card"><h2>ℹ️ الجهاز والبيانات</h2><table class="t kv"><tr><td>الإصدار</td><td dir="ltr">'+E(APP.name+" v"+APP.version+" ("+APP.build+")")+'</td></tr><tr><td>معرّف الجهاز</td><td dir="ltr">'+E(Meta.get("device",""))+'</td></tr><tr><td>بنية البيانات</td><td dir="ltr">IndexedDB «'+E(DB.name)+'» v'+DB.version+' · data schema '+APP.dataSchema+' · ws «'+E(WS)+'»</td></tr><tr><td>صيغة الخطط</td><td dir="ltr">ar.utp v1 · .arplan v1</td></tr></table></div>'
-   +'<div class="card danger-zone"><h2>⚠️ منطقة خطرة</h2><p class="muted">مسح كل بيانات التطبيق من الجهاز ده (مثلاً بعد النقل لجهاز جديد). هيتم تنزيل نسخة احتياطية تلقائياً قبل المسح.</p><button class="btn ghost danger" data-a="wipeAll">مسح كل البيانات من هذا الجهاز</button></div>';
+   +'<div class="card danger-zone"><h2>المسح الكامل موقوف</h2><p>المسح بيزيل اللقطات المحلية كمان. صدّر نسخة خارجية وتحقق منها على جهاز معزول.</p></div>';
 };
 
 /* ---------------- عن التطبيق ---------------- */
@@ -537,15 +543,40 @@ const Act={
     U.download(Backup.pfx()+"snapshot-"+s.at.slice(0,16).replace(/[:T]/g,"-")+".arbak",new Blob([JSON.stringify(body)],{type:"application/json"}))},
   async snapRestore(el){const s=await DB.get("snapshots",el.dataset.id);if(s)await Act.restoreFlow(s.p,"لقطة "+U.fmtDT(s.at),{internal:true})},
   async restoreFlow(body,name,opt){
-    let data,vr;try{vr=await Backup.verify(body,opt);data=await Backup.validate(body,UI.password,opt)}catch(e){if(e.message!=="CANCEL")UI.modal({title:e.code==="UNTRUSTED"?"⛔ الملف ده مش هيتسترجع":"لا يمكن الاستعادة",body:'<p class="pre">'+E(e.message||e)+'</p>'+(e.code==="UNTRUSTED"?'<p class="muted">البيانات الحالية ما اتغيّرتش. استرجع من نسخة تانية سليمة، أو من «اللقطات الداخلية».</p>':'')});return}
-    const n=k=>(data[k]||[]).length;
-    const mode=await UI.modal({title:"♻️ استعادة: "+name,wide:true,body:'<table class="t kv"><tr><td>تاريخ النسخة</td><td>'+E(U.fmtDT(body.createdAt))+'</td></tr><tr><td>من إصدار</td><td dir="ltr">'+E(body.app&&body.app.version||"—")+'</td></tr><tr><td>المحتوى</td><td>'+n("children")+' طفل · '+n("plans")+' إصدار خطة · '+n("sessions")+' جلسة · '+n("audit")+' سجل تعديل</td></tr><tr><td>السلامة</td><td>'+(vr.status==="ok"?"✓ البصمة مطابقة (SHA-256)":"لقطة داخلية من الجهاز ده")+(body.encrypted?" · مشفّرة":"")+'</td></tr></table>'
-      +'<p><b>دمج (موصى به):</b> بيضيف الناقص ويحدّث الأقدم بالأحدث، ولو نفس الجلسة اتعدلت في المكانين بيحتفظ بالنسختين. <b>مفيش أي حذف.</b></p><p><b>استبدال كامل:</b> بيخلّي الجهاز نسخة طبق الأصل من الملف (أي حاجة مش في الملف هتتشال). قبله بنعمل لقطة أمان.</p>',
-      buttons:[{v:"merge",t:"دمج (موصى به)"},{v:"replace",t:"استبدال كامل",cls:"ghost danger"},{v:null,t:"إلغاء"}]});
-    if(!mode)return;if(mode==="replace"&&!(await UI.typed("تأكيد الاستبدال الكامل","كل بيانات الجهاز الحالية هتتبدل بمحتوى الملف. (فيه لقطة أمان هتتعمل قبلها)","استبدال")))return;
-    try{const s=await Backup.restore(body,mode,UI.password,data);Backup.noteChange().catch(()=>{});
-      UI.modal({title:"✓ تمت الاستعادة",body:'<p>'+(mode==="merge"?"دمج: اتضاف "+s.added+"، اتحدّث "+s.updated+"، بدون تغيير "+s.kept+(s.conflicts?"، و"+s.conflicts+" جلسة اتعدّلت في المكانين اتحفظت كنسخة إضافية":""):"استبدال: اتسترجع "+s.added+" سجل")+'.</p><p class="muted">لقطة الأمان قبل الاستعادة موجودة في «اللقطات الداخلية» لو احتجت ترجع.</p>'});
-      UI.keepScroll=true;UI.render()}catch(e){if(e.code==="EPOCH")UI.onEpoch();else UI.modal({title:"فشل الاستعادة",body:'<p class="pre">'+E(e.message||e)+'\n\nالبيانات الحالية ما اتغيرتش (المعاملة بتتلغي بالكامل عند الخطأ).</p>'})}},
+    try{
+      let preview=await Backup.preview(body,"merge",UI.password,name,opt);
+      const n=k=>(body.data[k]||[]).length;
+      const info='<p>المصدر <bdi>'+E(name)+'</bdi> · '+E(U.fmtDT(body.createdAt))+' · إصدار <bdi>'+E(body.app?.version||"—")+'</bdi></p>'
+        +'<p>'+n("children")+' طفل · '+n("plans")+' إصدار خطة · '+n("sessions")+' جلسة · '+n("audit")+' سجل تعديل</p>'
+        +'<p>'+(opt?.internal?"لقطة داخلية من الجهاز ده":"✓ البصمة مطابقة (SHA-256)")+(body.encrypted?" · مشفّرة":"")+'</p>';
+      const mode=await UI.modal({title:"♻️ معاينة الاستعادة",wide:true,body:info
+        +'<p><b>دمج (موصى به)</b> يضيف '+preview.added+' سجل. التعارضات المعزولة للمراجعة '+preview.conflicts+'، من غير حذف أو كتابة فوق السجلات الحالية. بنحفظ لقطة أمان ونتحقق منها الأول.</p>'
+        +'<p>الاستبدال الكامل له معاينة وتأكيد منفصل. الشيت مش نسخة احتياطية.</p>',
+        buttons:[{v:"merge",t:"دمج (موصى به)"},{v:"replace",t:"معاينة الاستبدال الكامل",cls:"ghost danger"},{v:null,t:"إلغاء"}]});
+      if(!mode)return;
+      if(mode==="replace"){
+        preview=await Backup.preview(body,mode,UI.password,name,opt);
+        const label={local:"محلية",pending:"بانتظار الإرسال",delivered:"وصلت حسب آخر فحص",diverged:"نسخة تانية",unconfirmed:"غير مؤكدة",rejected:"مرفوضة","other-destination":"وجهة سابقة"};
+        const list=preview.removed.map(r=>'<li><bdi>'+E(r.id)+'</bdi> · '+E(r.date)+' · '+E(label[r.state]||r.state)+'</li>').join("");
+        const proceed=await UI.modal({title:"معاينة الاستبدال الكامل",wide:true,body:info
+          +'<p>الأطفال والخطط والجلسات الحالية اللي مش في الملف هتتشال. سجل التغييرات والمعزولات هيفضلوا. هنضيف '+preview.added+' سجل ونغيّر '+preview.updated+'.</p>'
+          +'<p><b>جلسات هتختفي أو تتبدل ('+preview.removed.length+')</b></p><ul>'+list+'</ul>'
+          +'<p class="muted">بصمة المعاينة <bdi>'+E(preview.digest)+'</bdi></p>'
+          +(preview.blocked?'<p>الاستبدال موقوف لحماية الجلسات المرتبطة بالمشرف. ارجع واختار الدمج.</p>':'<p>لن يتم الاستبدال إلا بعد التحقق من لقطة الأمان.</p>'),
+          buttons:preview.blocked?[{v:null,t:"رجوع"}]:[{v:null,t:"إلغاء"},{v:true,t:"متابعة",cls:"ghost danger"}]});
+        if(!proceed||preview.blocked||!await UI.typed("تأكيد الاستبدال الكامل","راجع المصدر والجلسات المتأثرة قبل التأكيد.","استبدال"))return
+      }
+      const s=await Backup.restore(body,mode,UI.password,null,{preview});
+      Backup.noteChange().catch(()=>{});
+      UI.modal({title:"✓ تمت الاستعادة",body:'<p>اتضاف '+s.added+'، اتحدّث '+s.updated+'، بدون تغيير '+s.kept+'، تعارضات جديدة معزولة '+s.conflicts+'.</p><p>لقطة الأمان موجودة في «اللقطات الداخلية».</p>'});
+      UI.keepScroll=true;UI.render()
+    }catch(e){
+      if(e.message==="CANCEL")return;
+      if(e.code==="EPOCH")return UI.onEpoch();
+      UI.modal({title:e.committed?"تم الحفظ وتعذّر تحديث العرض":e.code==="UNTRUSTED"?"⛔ الملف ده مش هيتسترجع":"فشل الاستعادة",
+        body:'<p class="pre">'+E(e.message||e)+'</p>'+(e.committed?'':'<p>لم يتم تطبيق الاستعادة. تقدر تنزّل نسخة خارجية من صفحة النسخ الاحتياطي وتتحقق منها على جهاز معزول.</p>')})
+    }
+  },
   /* ---- سلة المحذوفات ---- */
   async restoreChild(el){await Repo.setDeleted("children",el.dataset.id,false,"child");await Repo.reload();UI.toast("✓ اتسترجع.");UI.keepScroll=true;UI.render()},
   async purgeChild(el){const c=Repo.children.get(el.dataset.id);if(!c)return;const n=(Repo.stats.get(c.id)||{}).count||0;
@@ -611,8 +642,8 @@ const Act={
     UI.modal({title:"⏳ جارٍ إعادة ترميز البيانات…",body:'<p>ما تقفلش الصفحة. كل البيانات بتتكتب في معاملة واحدة: يا تتم كلها يا ما يتغيرش حاجة.</p>',buttons:[]});
     try{const r=await Sec.migrate(next);UI.closeModal();await Repo.reload();UI.toast(msg+(r.skipped?" ("+r.skipped+" قيمة قديمة تعذّر فكها فاتسابت كما هي)":""),"ok",6000);UI.keepScroll=true;UI.render()}
     catch(e){UI.closeModal();UI.modal({title:"لم يتم التغيير",body:'<p class="pre">'+E(e.message||e)+'\n\nالبيانات زي ما هي بدون أي تغيير.</p>'})}},
-  async wipeAll(){if(!(await UI.typed("مسح كل البيانات","هيتم تنزيل نسخة احتياطية أولاً، وبعدها مسح كل الأطفال والخطط والجلسات واللقطات من الجهاز ده نهائياً.","مسح نهائي")))return;
-    try{await Backup.exportFile()}catch(e){if(!(await UI.confirm("تعذّر تنزيل النسخة. مسح برضه؟")))return}await Lock.wipe()},
+  async wipeAll(){try{await Backup.wipe()}catch(e){UI.modal({title:"المسح موقوف",body:"<p>"+E(e.message)+"</p>"})}},
+
   /* ---- أخرى ---- */
   async unlockAgain(){await UI.onEpoch()}
 };
@@ -629,14 +660,10 @@ const Lock={
     const go=async()=>{btn.disabled=true;err.textContent="";const ok=await Sec.unlock(inp.value);btn.disabled=false;
       if(ok){el.hidden=true;el.innerHTML="";document.body.classList.remove("locked");Idle.last=Date.now();res(true)}else{err.textContent="كلمة السر غير صحيحة.";inp.select()}};
     btn.onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go()};el.querySelector("#lkForgot").onclick=()=>Lock.forgot()})},
-  async forgot(){const r=await UI.modal({title:"نسيت كلمة السر",body:'<p>التشفير حقيقي: <b>مفيش أي طريقة</b> لفتح البيانات من غير كلمة السر (ولا حتى من المطوّر).</p><ul><li>تقدر تنزّل البيانات المشفّرة زي ما هي كنسخة احتياطية — لو افتكرت كلمة السر بعدين تقدر تسترجعها.</li><li>أو تمسح البيانات من الجهاز وتبدأ من جديد، وتسترجع من نسخة احتياطية قديمة غير مشفّرة لو عندك.</li></ul>',
-      buttons:[{v:"dump",t:"⬇️ تنزيل البيانات المشفّرة"},{v:"wipe",t:"مسح والبدء من جديد",cls:"ghost danger"},{v:null,t:"رجوع"}]});
-    if(r==="dump"){try{await Backup.exportFile();UI.toast("✓ اتنزلت النسخة المشفّرة.")}catch(e){UI.toast("فشل: "+(e.message||e),"bad")}}
-    else if(r==="wipe"){if(await UI.typed("مسح كل البيانات","هيتم تنزيل البيانات المشفّرة أولاً، وبعدها مسح كل شيء من الجهاز.","مسح نهائي")){try{await Backup.exportFile()}catch(e){}await Lock.wipe()}}},
-  async wipe(){try{DB.db&&DB.db.close()}catch(e){}
-    await new Promise(r=>{const q=indexedDB.deleteDatabase(DB.name);q.onsuccess=q.onerror=q.onblocked=()=>r()});
-    try{Object.keys(localStorage).filter(k=>k.startsWith("arst_")).forEach(k=>localStorage.removeItem(k))}catch(e){}
-    try{Bus.ch&&Bus.ch.postMessage({type:"wiped"})}catch(e){}location.hash="#/";location.reload()}
+  async forgot(){const r=await UI.modal({title:"نسيت كلمة السر",body:'<p>مفيش طريقة لفتح البيانات من غير كلمة السر. تقدر تنزّل نسخة مشفّرة وتسترجعها لو افتكرت كلمة السر. المسح الكامل موقوف لحماية النسخ المحلية.</p>',
+      buttons:[{v:"dump",t:"⬇️ تنزيل البيانات المشفّرة"},{v:null,t:"رجوع"}]});
+    if(r==="dump"){try{await Backup.exportFile();UI.toast("بدأ تنزيل النسخة المشفّرة. اتأكد من وجودها.")}catch(e){UI.toast("فشل: "+(e.message||e),"bad")}}},
+  async wipe(){return Backup.wipe()}
 };
 const Idle={last:Date.now(),
   init(){["pointerdown","keydown","touchstart","wheel"].forEach(ev=>addEventListener(ev,()=>{Idle.last=Date.now()},{passive:true,capture:true}));setInterval(()=>Idle.check(),15000)},
@@ -690,6 +717,8 @@ async function boot(){
    if(byName!==want||(tag&&tag!==want)){document.body.classList.remove("booting");
      UI.$("#view").innerHTML='<div class="card fatal" id="chanBlock"><h1>⛔ التطبيق ده مش هيفتح البيانات دي</h1><p class="pre">'+E("النسخة دي من التطبيق «"+(want==="trial"?"تجريبية":"حقيقية")+"»، وقاعدة البيانات اللي اتفتحت عليها علامة «"+(tag||byName)+"».\nعلشان البيانات التجريبية والحقيقية ما يختلطوش، التطبيق وقف من غير ما يغيّر أي حاجة.\nاقفل الصفحة وافتح النسخة الصح من التطبيق، أو ابعت الرسالة دي للمسؤول عن التطبيق.")+'</p></div>';return}
    if(!tag)await Meta.set("channel",want)}
+  // Only after validating the database channel. Never touch release pairings.
+  if(APP.channel!=="release"&&Meta.get("sync"))await Meta.set("sync",null);
   if(!Meta.get("device"))await Meta.set("device","dev-"+U.uuid().slice(0,8));
   if(!Meta.get("installedAt"))await Meta.set("installedAt",U.now());
   try{await Staff.ensureFromSettings()}catch(e){console.warn("staff",e)} /* (1.4.0) اسم الأخصائي في الإعدادات = الأخصائي الحالي */

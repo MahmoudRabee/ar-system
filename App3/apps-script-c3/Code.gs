@@ -38,7 +38,8 @@ COLS[SH.SESS] = [
   ["rNone", "بدون تقييم", "n", 60], ["avg", "المتوسط ٪", "n", 70], ["flag", "طلب رأي المشرف", "s", 90], ["notes", "ملاحظة الجلسة", "s", 260],
   ["acts", "الأنشطة والاستجابة", "s", 320], ["behavior", "السلوك", "s", 180], ["difficulties", "الصعوبات", "s", 180], ["next", "المطلوب للجلسة القادمة", "s", 180],
   ["source", "المصدر", "s", 80], ["updatedAt", "آخر تعديل (الجهاز)", "s", 130], ["arrivedAt", "وصلت في", "s", 130], ["device", "الجهاز", "s", 95],
-  ["appVersion", "إصدار التطبيق", "s", 70], ["childId", "معرف الطفل", "s", 200], ["perWeek", "جلسات أسبوعياً (الخطة)", "n", 80], ["domain", "التخصص", "s", 90]
+  ["appVersion", "إصدار التطبيق", "s", 70], ["childId", "معرف الطفل", "s", 200], ["perWeek", "جلسات أسبوعياً (الخطة)", "n", 80], ["domain", "التخصص", "s", 90],
+  ["deleteDigest", "بصمة طلب الحذف", "s", 130], ["deleteSeal", "بصمة الصف المحذوف", "s", 130]
 ];
 COLS[SH.ACT] = [
   ["sid", "معرف الجلسة", "s", 120], ["rev", "الإصدار", "n", 55], ["current", "حالي", "s", 45], ["center", "المركز", "s", 100], ["specialist", "الأخصائي", "s", 110],
@@ -364,6 +365,16 @@ function normSession_(s, p, dev) {
   };
 }
 
+// Only issue a reconciliation receipt for an unchanged tombstone. This is
+// integrity metadata, not authentication. Never infer deletion from timestamps.
+function deletionSeal_(o) {
+  return sha_(JSON.stringify(COLS[SH.SESS].filter(function (d) {
+    return d[0] !== "deleteSeal";
+  }).map(function (d) {
+    var v = o[d[0]];
+    return v == null ? "" : String(v);
+  })));
+}
 function ingest_(body, p) {
   var dev = body.device || {}, devId = str_(dev.id, 40) || "?", S = settings_(), now = fmt_(), today = today_();
   var list = Array.isArray(body.sessions) ? body.sessions.slice(0, 50) : [];
@@ -372,14 +383,23 @@ function ingest_(body, p) {
     var s = normSession_(raw, p, devId);
     if (!s) { if (raw && raw.id) acks.push({ id: str_(raw.id, 160), rev: int_(raw.rev, 1, 1), status: "rejected" }); return; }
     s.appVersion = str_(body.app && body.app.version, 20) || s.appVersion;
+    s.deleteDigest = s.del && /^[a-f0-9]{64}$/.test(raw.deleteDigest) ? String(raw.deleteDigest) : "";
+    s.deleteSeal = s.deleteDigest ? deletionSeal_(s) : "";
     if (seen[s.id] && seen[s.id].rev >= s.rev) return; seen[s.id] = s;
   });
   Object.keys(seen).forEach(function (k) { incoming.push(seen[k]); });
 
   var KS = keyMap_(SH.SESS), rows = readAll_(KS), idx = {}, cId = KS.km.id, cRev = KS.km.rev;
-  rows.forEach(function (r, i) { idx[String(r[cId - 1])] = i; });
+  var duplicates = Object.create(null);
+  rows.forEach(function (r, i) {
+    var id = String(r[cId - 1]);
+    if (Object.prototype.hasOwnProperty.call(idx, id)) duplicates[id] = true;
+    idx[id] = i;
+  });
   /* (C3) النسخة المحفوظة: رقمها وبصمة وقتها (obj_ بيحوّل أي قيمة تاريخ لنفس شكل النص) */
-  var stored_ = function (i) { var o = obj_(KS, rows[i]); return { rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
+  var stored_ = function (i) { var o = obj_(KS, rows[i]); return { deleted: o.status === "محذوفة",
+    deleteDigest: o.status === "محذوفة" && o.deleteDigest && o.deleteSeal === deletionSeal_(o) ? o.deleteDigest : "",
+    rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
   var changed = [], toAppend = [];
   incoming.forEach(function (s) {
     var i = idx[s.id];
@@ -415,7 +435,7 @@ function ingest_(body, p) {
     body.verify.slice(0, 50).forEach(function (v) {
       if (!v || typeof v !== "object") return; var id = str_(v.id, 160); if (!/^[\w:~.\-@]{3,160}$/.test(id)) return;
       var rev = int_(v.rev, 0, 0, 1000000), upd = str_(v.upd, 40).replace("T", " ").slice(0, 19), i = idx[id];
-      if (i === undefined) { checks.push({ id: id, have: 0, match: false, stored: null }); return; }
+      if (duplicates[id] || i === undefined) { checks.push({ id: id, have: 0, match: false, stored: null }); return; }
       var sc = stored_(i); checks.push({ id: id, have: sc.rev, match: sc.rev === rev ? sameStamp_(sc.upd, upd) : false, stored: sc });
     }); }
 

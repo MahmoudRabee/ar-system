@@ -47,6 +47,12 @@ const T1 = "2026-12-10T10:00:00.120Z", T2 = "2026-12-10T10:00:07.450Z";
   const c = r.checks || [];
   ok("U7 verify: same copy / newer on sheet / device newer / other copy / missing; malformed skipped; sessions sheet unchanged",
     c.length === 5 && c[0].have === 2 && c[0].match === true && c[1].have === 3 && c[1].match === false && c[2].have === 1 && c[2].match === false && c[3].match === false && c[4].have === 0 && c[4].stored === null && sess() === before, c); }
+// Duplicate rows must never yield a successful proof even if the last matches.
+{ const {ctx,post}=fresh(); post("dev-A",[S("s-double",1,T1)]);
+  const sh=ctx.__state.ss.getSheetByName("الجلسات");
+  const row=sh.dump()[1]; sh.getRange(3,1,1,row.length).setValues([row]);
+  const q=post("dev-A",[],{kind:"ping",verify:[{id:"s-double",rev:1,upd:T1}]}).checks[0];
+  ok("D1 duplicate remote id cannot authorize purge", q.match===false && !q.stored,q); }
 // U8 verify cap
 { const { post } = fresh(); const v = []; for (let i = 0; i < 60; i++) v.push({ id: "s-cap-" + i, rev: 1, upd: T1 }); const r = post("dev-A", [], { kind: "ping", verify: v });
   ok("U8 verify capped at 50", (r.checks || []).length === 50, (r.checks || []).length); }
