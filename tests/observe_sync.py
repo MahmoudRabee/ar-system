@@ -58,7 +58,7 @@ SCENARIO = """async ([code,mode])=>{
 }"""
 
 
-def observe(browser, html, mode):
+def observe(browser, html, mode, scenario=SCENARIO):
     with subprocess.Popen(["node", "-e", NODE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           encoding="utf8") as proc:
         try:
@@ -76,7 +76,7 @@ def observe(browser, html, mode):
                        if route.request.url == url else route.abort())
             page.goto(url)
             page.locator("#view").get_by_text("طفل جديد", exact=False).first.wait_for()
-            result = page.evaluate(SCENARIO, [code, mode])
+            result = page.evaluate(scenario, [code, mode])
             page.context.close()
             return result
         finally:
