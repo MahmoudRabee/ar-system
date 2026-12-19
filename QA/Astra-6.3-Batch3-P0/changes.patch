@@ -1,0 +1,872 @@
+diff --git a/.github/workflows/batch3.yml b/.github/workflows/batch3.yml
+new file mode 100644
+index 0000000..78f9a9e
+--- /dev/null
++++ b/.github/workflows/batch3.yml
+@@ -0,0 +1,50 @@
++name: Batch 3 isolated P0
++on:
++  push:
++    branches: [dev/astra-6.3-batch3-p0]
++    paths-ignore:
++      - 'QA/**'
++permissions:
++  contents: read
++jobs:
++  lab:
++    runs-on: ubuntu-latest
++    timeout-minutes: 45
++    env:
++      PYTHONUTF8: '1'
++    steps:
++      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
++        with:
++          persist-credentials: false
++      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
++        with:
++          python-version: '3.12'
++      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
++        with:
++          node-version: '22'
++      - name: Build and pin
++        run: |
++          git rev-parse HEAD
++          python -m pip install playwright==1.55.0
++          python tests/test_source_pin.py
++          python tests/test_qa_export.py
++          AR_CHANNEL=trial python App2/source/build.py
++          AR_CHANNEL=release python App2/source/build.py
++          mkdir site
++          cp App2/source/dist-trial/AR-Session-Tracker-TRIAL.html site/index.html
++          sha256sum site/index.html App2/source/dist/AR-Session-Tracker.html App3/apps-script-c3/Code.gs
++      - name: Local simulation only
++        run: |
++          app=App2/source/dist/AR-Session-Tracker.html
++          node tests/c3/test_gas_c3.js App3/apps-script-c3 gas.json >/dev/null 2>&1
++          node -e "const r=require('./gas.json');if(r.total!==12||r.passed!==12)process.exit(1)"
++          python tests/check_trial.py >/dev/null 2>&1
++          python tests/test_batch2_boundaries.py site/index.html >/dev/null 2>&1
++          python tests/test_batch2_recovery.py "$app" recovery.json >/dev/null 2>&1
++          python tests/test_two_tabs.py "$app" >/dev/null 2>&1
++          python tests/test_delete_reconcile.py "$app" >/dev/null 2>&1
++          python tests/test_delete_ack.py "$app" >/dev/null 2>&1
++          python tests/test_trash_ui.py "$app" >/dev/null 2>&1
++          python tests/test_batch3.py "$app" p0.json >/dev/null 2>&1
++      - name: G01 through G21
++        run: python tests/run_c31_local.py >/dev/null 2>&1
+diff --git a/App2/source/src/core.js b/App2/source/src/core.js
+index 72f24ba..dbc5831 100644
+--- a/App2/source/src/core.js
++++ b/App2/source/src/core.js
+@@ -8,7 +8,7 @@
+      ws  = مساحة العمل (جاهزة لتعدد المستخدمين/المراكز مستقبلاً — حالياً "local")
+      p   = المحتوى: كائن عادي، أو نص مشفّر AES-256-GCM لو اتفعّلت كلمة السر
+    ===================================================================================== */
+-const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch2-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
++const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch3-p0-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
+   sig:"Designed & Developed by Ahmed Rabie",ip:"Intellectual Property © Ahmed Rabie"};
+ const WS="local";
+ 
+@@ -228,6 +228,7 @@ const Repo={
+   childList(includeDeleted){return [...this.children.values()].filter(c=>includeDeleted||!c._del).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ar"))},
+   findChild(id){if(this.children.has(id))return this.children.get(id);for(const c of this.children.values())if((c.aliases||[]).includes(id))return c;return null},
+   audit(entity,id,action,rev,before,after,note){const o={uid:U.uuid(),ws:WS,at:U.now(),entity,entityId:id,action,rev,p:{before:before===undefined?null:before,after:after===undefined?null:after,note:note||""}};
++    if(["delete","restore","purge","delete-pending","delete-hold","delete-resume"].includes(action))o.device=Meta.get("device","");
+     const by=typeof Staff!=="undefined"?Staff.stamp():null;if(by)o.by=by; /* (1.4.0) مين عمل التعديل */
+     return o},
+ 
+@@ -254,52 +255,80 @@ const Repo={
+           if((v?.enabled?v.url:null)!==(route?.enabled?route.url:null)){
+             S[store].transaction.abort();return
+           }
+-          const old=S.sync.get(id);
+-          old.onsuccess=()=>{
+-            const origin=old.result?.u||old.result?.q?.u||scope;
+-            if(origin){rec.awaitDeleteAck=true;rec.deleteScope=origin}
++          // A current pairing is not evidence of where this record was sent.
++          const pin=S.meta.get("route:"+id);
++          pin.onsuccess=()=>{
++            const origin=pin.result?.v;
++            rec.awaitDeleteAck=true;
++            rec.deleteScope=origin&&!origin.ambiguous&&typeof origin.u==="string"&&origin.sheet?origin.u:"";
+             S[store].put(rec)
+           }
+         }
+-      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;S[store].put(rec)}
++      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;delete rec.deleteHold;S[store].put(rec)}
+       S.audit.add(this.audit(entity,id,del?"delete":"restore",rec.rev,null,null));out=rec}},"strict");
+     if(out){const back=await DB.get(store,id);if(!back||back.del!==out.del)throw new Error("VERIFY_FAILED")}
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});return !!out;
+   },
++  async holdDelete(id,hold){
++    const row=await DB.get("sessions",id);
++    if(!row?.del||typeof hold!=="boolean")throw Error("NOT_IN_TRASH");
++    if(!!row.deleteHold===hold)return false;
++    const cfg=(await DB.get("meta","sync"))?.v;
++    const scope=cfg?.enabled?await Sync.scopeOf(cfg.url):null;
++    const audit=this.audit("session",id,hold?"delete-hold":"delete-resume",row.rev);
++    audit.scope=row.deleteScope||"";
++    await Store.commit({puts:[{store:"sessions",rec:{...row,deleteHold:hold}}],
++      adds:[{store:"audit",rec:audit}],guard:{store:"sessions",id,
++        check:r=>U.canon(r)===U.canon(row)||"DELETE_NOT_CONFIRMED",
++        beforeWrite(S,write,abort){
++          if(hold)return write();
++          const m=S.meta.get("sync"),pin=S.meta.get("route:"+id);
++          pin.onsuccess=()=>{
++            const v=pin.result?.v;
++            if(!scope||scope!==row.deleteScope||v?.u!==scope||!v.sheet||v.ambiguous||
++              U.canon(m.result?.v)!==U.canon(cfg))return abort("DELETE_NOT_CONFIRMED");
++            write()
++          }
++        }}});
++    return true
++  },
+   // Check the durable pairing, receipts and current trash records in the same
+   // write transaction as the purge. Never trust a rendered badge or stale cache.
+-  async purgeGate(ids,childId=null,plans=[],drafts=[]){
++  async purgeGate(ids,childId=null,plans=[],drafts=[],safety=null){
+     if(APP.channel!=="release")return {};
+     const cfg=(await DB.get("meta","sync"))?.v;
+     const url=cfg?.enabled?cfg.url:null;
+     const scope=url?await Sync.scopeOf(url):null;
+     const rows=await Promise.all(ids.map(id=>DB.get("sessions",id)));
++    const deny=()=>{throw Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"})};
++    if(drafts.length||rows.some(r=>!r?.del||!scope||r.deleteHold||r.deleteScope!==scope||!r.awaitDeleteAck))deny();
++    const saved=new Map((safety?.p?.data?.sessions||[]).map(r=>[r.id,U.canon(r)]));
++    if(rows.some(r=>saved.get(r.id)!==U.canon(r)))deny();
+     const snapshots=new Map(rows.filter(Boolean).map(r=>[r.id,U.canon(r)]));
+-    let confirmed;
++    let confirmed;const started=performance.now();
+     if(url&&rows.length){
+       try{confirmed=await Sync.verifyDeletes(rows,cfg)}
+       catch(_){const e=Error("DELETE_NOT_CONFIRMED");e.code=e.message;throw e}
+     }
+-    return {stores:["sessions","sync","plans","drafts"],beforeWrite(S,write,abort){
++    return {stores:["sessions","sync","plans","drafts","snapshots"],beforeWrite(S,write,abort){
+       const stop=()=>abort("DELETE_NOT_CONFIRMED");
++      const safe=S.snapshots.get(safety.id);
+       const m=S.meta.get("sync");
+       m.onsuccess=()=>{
+         const live=m.result?.v;
+-        if((live?.enabled?live.url:null)!==url||live?.token!==cfg?.token)return stop();
++        if(U.canon(safe.result)!==U.canon(safety)||U.canon(live)!==U.canon(cfg))return stop();
+         const checkRows=rows=>{
+           if(!rows.length)return write();
+           let remaining=rows.length;
+           for(const r of rows){
+             if(U.canon(r)!==snapshots.get(r.id))return stop();
+-            const req=S.sync.get(r.id);
+-            req.onsuccess=()=>{
+-              const a=req.result;
+-              if(url||a||r.awaitDeleteAck||r.deleteScope){
+-                const proof=a?.deleteAck;
+-                if(!url||!r.del||!proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
+-                   proof.digest!==confirmed.get(r.id)||proof.upd!==r.upd||proof.u!==a.u||(url&&proof.u!==scope))return stop();
+-              }
+-              if(!--remaining)write()
++            const req=S.sync.get(r.id),pin=S.meta.get("route:"+r.id);
++            pin.onsuccess=()=>{
++              const a=req.result,proof=a?.deleteAck,v=pin.result?.v;
++              if(!scope||!v||v.ambiguous||v.u!==scope||!v.sheet||proof?.sheet!==v.sheet||
++                 !proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
++                 proof.digest!==confirmed.get(r.id)||proof.upd!==r.upd||proof.u!==a.u||proof.u!==scope)return stop();
++              if(!--remaining){if(performance.now()-started>=Sync.TIMEOUT)return stop();write()}
+             }
+           }
+         };
+@@ -335,23 +364,32 @@ const Repo={
+   },
+   async purgeChild(id){
+     const c=await DB.get("children",id);if(!c||!c.del)throw new Error("NOT_IN_TRASH");
+-    await Backup.verifiedSnapshot("قبل الحذف النهائي لطفل",await Backup.stateForRestore());
++    const safety=await Backup.verifiedSnapshot("قبل الحذف النهائي لطفل",await Backup.stateForRestore());
+     const plans=await DB.getAll("plans","childId",IDBKeyRange.only(id)),sess=await DB.getAll("sessions","childId",IDBKeyRange.only(id)),drafts=(await DB.getAll("drafts")).filter(d=>d.childId===id);
++    if(drafts.length||U.canon(safety.p.data.plans.filter(r=>r.childId===id))!==U.canon(plans)||
++       U.canon(safety.p.data.children.find(r=>r.id===id))!==U.canon(c))
++      return this.recordPending("child",id,c.rev,Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"}));
+     try{await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
+-      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")}],
+-      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
++      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")},...sess.map(r=>({store:"audit",rec:this.purgeAudit(r,safety)}))],
++      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts,safety)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
+     this.children.delete(id);this.activePlan.delete(id);this.stats.delete(id);return {plans:plans.length,sessions:sess.length}
+   },
+   /* حذف نهائي — من سلة المحذوفات فقط، وبعد نسخة أمان */
++  purgeAudit(row,safety){
++    const event=this.audit("session",row.id,"purge",row.rev,row.p,null,"حذف محلي بعد الفحص");
++    return {...event,confirmed:APP.channel==="release",scope:row.deleteScope||"",snapshot:safety.id}
++  },
+   async purge(store,id,entity){
++    if(store==="children")return this.purgeChild(id);
+     if(store==="sessions"){
+       const row=await DB.get(store,id);
+       if(!row?.del)throw new Error("NOT_IN_TRASH");
++      const safety=await Backup.verifiedSnapshot("قبل حذف جلسة",await Backup.stateForRestore());
+       try{return await Store.commit({
+         deletes:[{store,key:id}],
+-        adds:[{store:"audit",rec:this.audit(entity,id,"purge",row.rev,null,null,"حذف نهائي من سلة المحذوفات")}],
++        adds:[{store:"audit",rec:this.purgeAudit(row,safety)}],
+         guard:{store,id,check:cur=>cur?.del&&cur.rev===row.rev&&cur.upd===row.upd?true:"MISSING",
+-          ...await this.purgeGate([id])}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
++          ...await this.purgeGate([id],null,[],[],safety)}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
+     }
+     await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||!cur.del)return;S[store].delete(id);S.audit.add(this.audit(entity,id,"purge",cur.rev,null,null,"حذف نهائي من سلة المحذوفات"))}},"strict");
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});
+@@ -405,7 +443,14 @@ const Repo={
+     let already=false;
+     try{
+       await Store.commit({puts:[{store:"sessions",rec}],adds:[{store:"audit",rec:au}],deletes:draftKey?[{store:"drafts",key:draftKey}]:[],
+-        guard:{store:"sessions",id:s.id,check:cur=>{
++        guard:{store:"sessions",id:s.id,beforeWrite(S,write){
++            if(!isNew||APP.channel!=="release")return write();
++            const key="route:"+s.id,prior=S.meta.get(key);
++            prior.onsuccess=()=>{
++              S.meta.put({key,v:prior.result?{ambiguous:true}:{virgin:true}});
++              write()
++            }
++          },check:cur=>{
+           if(isNew){if(cur){if(cur.nonce&&cur.nonce===rec.nonce){already=true;return "ALREADY"}return "EXISTS"}return true}
+           if(!cur)return "MISSING";if(cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
+     }catch(e){if(already){if(draftKey)await this.dropDraft(draftKey);return {ok:true,already:true}}throw e}
+@@ -925,9 +970,10 @@ const Backup={
+   previewError(){return this.fail("PREVIEW_STALE","البيانات أو الربط أو النسخة اتغيرت. افتح المعاينة من جديد.")},
+   readSet(S,done){
+     const rows={},meta=["sync","crypto","syncRecv","settings",Library.KEY];
+-    let remaining=DATA_STORES.length+1+meta.length;
++    let remaining=DATA_STORES.length+2+meta.length;
+     const take=(name,req)=>{req.onsuccess=()=>{rows[name]=req.result;if(!--remaining)done(rows)}};
+     for(const k of [...DATA_STORES,"sync"])take(k,S[k].getAll());
++    take("routes",S.meta.getAll(IDBKeyRange.bound("route:","route;",false,true)));
+     for(const k of meta)take("meta:"+k,S.meta.get(k))
+   },
+   async stateForRestore(){
+@@ -965,7 +1011,7 @@ const Backup={
+     const state=await this.stateForRestore(),replace=mode==="replace";
+     if(epoch!==Codec.epoch)throw this.previewError();
+     const expected=U.canon(state),link=state["meta:sync"]?.v;
+-    const ack=new Map(state.sync.map(x=>[x.id,x]));
++    const ack=new Map(state.sync.map(x=>[x.id,x])),routes=new Set(state.routes.filter(x=>!x.v?.virgin).map(x=>x.key.slice(6)));
+     const scope=link?.enabled?await Sync.scopeOf(link.url):null;
+     const removed=[],conflicts=[],puts=[],holds=[],seen=new Set(state.audit.map(a=>a.uid));
+     const sum={mode,added:0,updated:0,kept:0,conflicts:0};
+@@ -982,7 +1028,7 @@ const Backup={
+       const a=ack.get(r.id);
+       const state=scope?Sync.stateOf.call({norm:Sync.norm,DELIVERED:Sync.DELIVERED,MAXMISS:Sync.MAXMISS,acks:ack,scope},r.id,r.rev)
+         :a||r.deleteScope||r.awaitDeleteAck?"other-destination":"local";
+-      removed.push({id:r.id,date:r.date,state,protected:!!(link?.enabled||a||r.deleteScope||r.awaitDeleteAck)})
++      removed.push({id:r.id,date:r.date,state,protected:!!(link?.enabled||a||routes.has(r.id)||r.deleteHold||r.deleteScope||r.awaitDeleteAck)})
+     };
+     const ambiguous=new Set();
+     for(const k of ["children","plans","sessions"]){
+@@ -995,14 +1041,14 @@ const Backup={
+           if(!replace&&old&&U.canon(await plain(old))===U.canon(inc)){sum.kept++;continue}
+           await hold(k,inc);continue
+         }
+-        if(replace&&k==="sessions"&&!old&&ack.has(r.id))watch(r)
++        if(replace&&k==="sessions"&&!old&&(ack.has(r.id)||routes.has(r.id)))watch(r)
+         const activePlan=k==="plans"&&!r.del&&r.status==="active";
+         if(activePlan&&active.has(r.childId)&&active.get(r.childId)!==r.id){
+           if(replace)throw this.fail("AMBIGUOUS_PLAN","فيه خطتين نشطتين لنفس الطفل. راجع الملف.");
+           ambiguous.add(r.childId);await hold(k,inc);continue
+         }
+         const same=old&&U.canon(await plain(old))===U.canon(inc);
+-        if(!replace&&(old&&!same||!old&&k!=="children"&&ambiguous.has(r.childId)||!old&&k==="sessions"&&ack.has(r.id))){
++        if(!replace&&(old&&!same||!old&&k!=="children"&&ambiguous.has(r.childId)||!old&&k==="sessions"&&(ack.has(r.id)||routes.has(r.id)))){
+           if(k==="children")ambiguous.add(r.id);
+           if(k==="plans")ambiguous.add(r.childId);
+           await hold(k,inc);continue
+diff --git a/App2/source/src/sync.js b/App2/source/src/sync.js
+index 4ad2c97..bfc1660 100644
+--- a/App2/source/src/sync.js
++++ b/App2/source/src/sync.js
+@@ -59,6 +59,49 @@ const Sync={
+        (live.centerId||"")!==(cfg.centerId||"")||this.scope!==await this.scopeOf(cfg.url))
+       throw Error("اتغير الربط. اقفل التبويبات القديمة وافتح التطبيق من جديد.");
+   },
++  // Durable first outbound route, independent of the disposable sync cache.
++  // Keep the first scope; a second active destination makes deletion ambiguous.
++  async trackRoutes(sessions,u,sheet=null){
++    if(!sessions.length)return;
++    await DB.tx(["meta","sessions"],"readwrite",(S,t)=>{
++      for(const p of sessions){
++        const key="route:"+p.id,req=S.meta.get(key),read=S.sessions.get(p.id);
++        read.onsuccess=()=>{
++          const r=read.result,v=req.result?.v;
++          if(sheet===null&&(!r||r.deleteHold||!!r.del!==!!p.del||r.rev!==p.rev||r.upd!==p.updatedAt)){
++            t.abort();return
++          }
++          if(p.del){
++            if(!this.validRoute(v,u)||p.deleteSheet!==v.sheet||r?.deleteScope!==u||r?.deleteHold){
++              t.abort();return
++            }
++            return
++          }else{
++            // Only a locally created, never-routed session can establish a first origin.
++            const next=v?.virgin===true?{u,sheet:""}:v?.u?{...v}:{ambiguous:true};
++            if(next.u!==u||sheet&&next.sheet&&next.sheet!==sheet)next.ambiguous=true;
++            if(sheet&&!next.ambiguous)next.sheet=sheet;
++            if(U.canon(next)!==U.canon(v||{}))S.meta.put({key,v:next})
++          }
++        }
++      }
++    },"strict")
++  },
++  validRoute(v,u){
++    return !!(v&&v.u===u&&!v.ambiguous&&typeof v.sheet==="string"&&/^[a-f0-9]{64}$/.test(v.sheet))
++  },
++  async readDestination(cfg,query,sheet){
++    const body=await this.body("ping",[],query);
++    body.challenge=crypto.randomUUID();
++    await this.currentPair(cfg);
++    if(body.token!==cfg.token)throw Error("pair");
++    const nonce=body.challenge,start=performance.now();
++    const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
++    await this.currentPair(cfg);
++    if(!reply?.ok||reply.challenge!==nonce||reply.destination!==sheet||
++       performance.now()-start>=this.TIMEOUT)throw Error("unverified");
++    return reply
++  },
+   async deleteHash(r){
+     return U.sha256(U.canon({id:r.id,rev:r.rev,upd:r.upd,del:1,childId:r.childId,p:await Codec.dec(r.p)}))
+   },
+@@ -68,19 +111,19 @@ const Sync={
+     if(!rows.length)return new Map();
+     await this.currentPair(cfg);
+     const scope=await this.scopeOf(cfg.url);
+-    const expected=new Map();
++    const expected=new Map(),start=performance.now();
++    let sheet;
+     for(const r of rows){
+-      if(!r.del||r.deleteScope&&r.deleteScope!==scope)throw Error("destination");
++      const v=(await DB.get("meta","route:"+r.id))?.v;
++      if(!r.del||r.deleteHold||r.deleteScope!==scope||!this.validRoute(v,scope)||sheet&&sheet!==v.sheet)throw Error("destination");
++      sheet=v.sheet;
+       expected.set(r.id,await this.deleteHash(r))
+     }
+     for(let i=0;i<rows.length;i+=this.VERIFY){
+       const part=rows.slice(i,i+this.VERIFY);
+       const query=part.map(r=>({id:r.id,rev:r.rev,upd:r.upd}));
+-      const body=await this.body("ping",[],query);
+-      await this.currentPair(cfg);
+-      if(body.token!==cfg.token)throw Error("pair");
+-      const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
+-      if(!reply.ok||!Array.isArray(reply.checks))throw Error("unverified");
++      const reply=await this.readDestination(cfg,query,sheet);
++      if(!Array.isArray(reply.checks)||performance.now()-start>=this.TIMEOUT)throw Error("unverified");
+       for(const r of part){
+         const found=reply.checks.filter(c=>c.id===r.id), c=found[0];
+         if(found.length!==1||c.have!==r.rev||c.match!==true||c.stored?.deleted!==true||c.stored.rev!==r.rev||
+@@ -170,7 +213,7 @@ const Sync={
+      بيتبعت دايماً (الشيت القديم بيتجاهله) — علشان أول ping بعد تحديث الشيت يفحص على طول من غير ما يستنى الدورة اللي بعدها. */
+   async verifyList(){
+     const c=[...this.acks.values()].filter(a=>a&&a.u===this.scope&&a.rev!=null&&!(a.q&&a.q.u===this.scope&&a.q.rev>=a.rev)&&!(a.t&&a.t.rev>a.rev)).sort((x,y)=>String(x.vt||"").localeCompare(String(y.vt||""))).slice(0,this.VERIFY*2);
+-    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
++    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||r.deleteHold||r.del&&r.deleteScope!==this.scope||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
+       if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||""})}
+     return out.length?out:null},
+   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
+@@ -244,14 +287,21 @@ const Sync={
+     const job=async()=>{
+       /* (1.4.1) كل جلسة بتتبعت مرة واحدة بالكتير في التشغيلة: لو الشيت ما ردّش عليها أو رفضها ما بتلفش 40 مرة وتقفل الطابور على الباقي.
+          اللي ما اتبعتتش قبل كده بتتبعت الأول. «إرسال الآن» بيعيد محاولة المرفوضة واللي محتاجة تأكيد مرة. */
+-      const skip=new Set(),tAt=id=>{const a=this.acks.get(id);return a&&a.t&&a.t.at?Date.parse(a.t.at)||1:0};this.ixRun=new Map();
++      let blockedRoute=false;const skip=new Set(),tAt=id=>{const a=this.acks.get(id);return a&&a.t&&a.t.at?Date.parse(a.t.at)||1:0};this.ixRun=new Map();
+       for(let round=0;round<40;round++){
+         const ids=await this.dirty(manual);this.pending=this.pendingN;this.emit();
+         const todo=ids.filter(id=>!this.bad.has(id)&&!skip.has(id)).sort((a,b)=>tAt(a)-tAt(b)); /* جلسة اتعذّر تجهيزها (نادر جداً) ما توقفش الباقي */
+-        if(!todo.length){if(manual||Date.now()-this.lastPing>this.HEARTBEAT)await this.send("ping",[],await this.verifyList());break}
++        if(!todo.length){
++          if(manual||Date.now()-this.lastPing>this.HEARTBEAT){
++            const list=await this.verifyList();
++            if(list||!blockedRoute)await this.send("ping",[],list)
++          }
++          break
++        }
+         const ps=[];for(const id of todo.slice(0,this.BATCH)){try{
+           const row=await DB.get("sessions",id);
+-          if(row?.del&&row.deleteScope&&row.deleteScope!==this.scope){skip.add(id);continue}
++          if(row?.deleteHold||row?.del&&(row.deleteScope!==this.scope||
++            !this.validRoute((await DB.get("meta","route:"+id))?.v,this.scope))){blockedRoute=true;skip.add(id);continue}
+           const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
+         if(!ps.length)continue;
+         await this.send("sessions",ps);
+@@ -272,24 +322,36 @@ const Sync={
+     if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
+     const cfg=this.cfg();
+     await this.currentPair(cfg);
+-    const requestScope=sessions.some(p=>p.del)?await this.scopeOf(cfg.url):null;
++    const requestScope=await this.scopeOf(cfg.url);
+     this.setSt({lastTryAt:U.now()});
+     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
+     const pre=new Map(),oldT=new Map();
+     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
+         if(p.del){
+-          if(!r?.del||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope&&r.deleteScope!==requestScope)
++          const route=(await DB.get("meta","route:"+p.id))?.v;
++          if(!r?.del||r.deleteHold||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope!==requestScope||!this.validRoute(route,requestScope))
+             throw Error("الحذف معلّق. أعد ربط الشيت الأصلي وجرّب تاني.");
++          p.deleteSheet=route.sheet;
+           p.deleteDigest=await this.deleteHash(r)
+         }
+         pre.set(p.id,{h,upd:r&&r.upd||"",tried:!!(o.t&&o.t.rev===p.rev&&h&&o.t.h===h)});oldT.set(p.id,o.t||null);o.t={rev:p.rev,h,at:U.now()};recs.push(o)}
+       await this.record(recs)}
+     let j;try{
++      const destination=sessions.find(p=>p.del)?.deleteSheet;
++      if(destination){
++        if(sessions.some(p=>p.del&&p.deleteSheet!==destination))throw Error("destination");
++        await this.readDestination(cfg,[],destination)
++      }
+       const body=await this.body(kind,sessions,verify);
++      if(destination)body.requireDestination=destination;
++      await this.trackRoutes(sessions,requestScope);
+       await this.currentPair(cfg);
+       if(body.token!==cfg.token)throw Error("الربط اتغير");
+       j=await this.transport.post(cfg.url,body,this.TIMEOUT);
+-      await this.currentPair(cfg)
++      await this.currentPair(cfg);
++      if(destination&&j.destination!==destination)throw Error("destination");
++      if(j.ok&&typeof j.destination==="string"&&/^[a-f0-9]{64}$/.test(j.destination))
++        await this.trackRoutes(sessions,requestScope,j.destination)
+     }
+     catch(e){/* الطلب ما وصلش للشيت أكيد (الجهاز أوفلاين، أو الشيت رفض الطلب كله قبل ما يسجل) = مش «محاولة سابقة يمكن تكون وصلت».
+                 غير كده (انقطاع بعد الإرسال أو تأخير) الطلب ممكن يكون اتسجل، فبنفتكره علشان رد «نفس رقم المراجعة» بعدين ما يتحسبش تعارض */
+@@ -326,7 +388,7 @@ const Sync={
+       // Only a write receipt for this exact tombstone proves acceptance.
+       // "same" on the existing server compares timestamps rounded to seconds.
+       if(acceptedDelete){
+-        o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest}
++        o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest,sheet:p.deleteSheet}
+       }else if(!p.del||o.div||o.q)delete o.deleteAck;
+       out.push(o)}
+     await this.record(out);
+diff --git a/App2/source/src/ui2.js b/App2/source/src/ui2.js
+index 6018fa7..31def4a 100644
+--- a/App2/source/src/ui2.js
++++ b/App2/source/src/ui2.js
+@@ -229,17 +229,48 @@ Views.backup=async(v)=>{
+ /* ---------------- سلة المحذوفات ---------------- */
+ function purgeError(e){
+   if(e.code==="DELETE_NOT_CONFIRMED"){
+-    UI.toast("الحذف معلّق. استرجع الطفل لو عنده جلسات نشطة. اتصل بالشيت الأصلي واضغط إرسال الآن ثم أعد المحاولة، أو استرجع من السلة.","warn",9500);
++    UI.toast("الحذف معلّق. استرجع الطفل لمراجعة الجلسات والمسودات. اتصل بالشيت الأصلي واضغط إرسال الآن ثم أعد المحاولة، أو استرجع من السلة.","warn",9500);
+     return
+   }
+   UI.toast("فشل الحذف: "+(e.message||e),"bad")
+ }
+ Views.trash=async(v)=>{
+   const kids=Repo.childList(true).filter(c=>c._del),sess=(await Repo.sessions({includeDeleted:true})).filter(s=>s._del);
+-  const drafts=[];for(const r of await DB.getAll("drafts")){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
+-  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. للحذف النهائي لازم تأكيد جديد من الشيت الأصلي. لو الربط اتغيّر ارجع للشيت الأصلي واضغط إرسال الآن، أو استرجع الجلسة.</p></div></section>'
+-   +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(c=>'<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> <small class="muted">'+((Repo.stats.get(c.id)||{}).count||0)+' جلسة</small></span><span class="row"><button class="btn sm" data-a="restoreChild" data-id="'+E(c.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeChild" data-id="'+E(c.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+-   +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(s=>'<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small></span><span class="row"><button class="btn sm" data-a="restoreSession" data-id="'+E(s.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeSession" data-id="'+E(s.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
++  const release=APP.channel==="release";
++  const records=await DB.getAll("sessions"),rows=new Map(records.map(r=>[r.id,r]));
++  const allDrafts=await DB.getAll("drafts"),drafts=[];
++  for(const r of allDrafts){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
++  const link=release&&(await DB.get("meta","sync"))?.v;
++  const scope=link?.enabled&&link.url?await Sync.scopeOf(link.url):null;
++  const origins=new Set();
++  if(release)await Promise.all(records.filter(r=>r.del&&r.deleteScope).map(async r=>{
++    const pin=(await DB.get("meta","route:"+r.id))?.v;
++    if(pin?.u===r.deleteScope&&pin.sheet&&!pin.ambiguous)origins.add(r.id)
++  }));
++  const button=(action,id,label,disabled=false,danger=false)=>'<button class="btn sm'+(danger?' ghost danger':'')+'" data-a="'+action+'" data-id="'+E(id)+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
++  const childRow=c=>{
++    const sessions=records.filter(r=>r.childId===c.id);
++    const hasDraft=allDrafts.some(d=>d.childId===c.id);
++    const blocked=release&&(hasDraft||sessions.some(r=>!r.del||r.deleteHold||!origins.has(r.id)||r.deleteScope!==scope));
++    return '<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> · '+sessions.length+' جلسة'
++      +(blocked?'<br><small>الحذف معلّق. استرجع الطفل لمراجعة '+(hasDraft?'المسودات والجلسات':'الجلسات')+' من غير فقد السلة.</small>':'')
++      +'</span><span class="row">'+button("restoreChild",c.id,"استرجاع")+button("purgeChild",c.id,"حذف نهائي",blocked,true)+'</span></div>'
++  };
++  const sessionRow=s=>{
++    const r=rows.get(s.id),held=release&&r?.deleteHold,known=origins.has(s.id),paired=known&&r.deleteScope===scope;
++    const state=!known?"الأصل غير معروف. تعذّر التأكيد.":!paired?"الشيت الأصلي غير مربوط.":"بانتظار التحقق من الشيت الأصلي.";
++    return '<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small>'
++      +(release?'<br><small role="status">'+(held?'محفوظة محليًا · الإرسال موقوف. ':'الحذف غير محسوم. ')+state+'</small>':'')
++      +'</span><span class="row">'+button("restoreSession",s.id,"استرجاع")
++      +(release?(held?button("resumeDelete",s.id,"استئناف مع الأصل",!paired):button("holdDelete",s.id,"حفظ محلي وإيقاف الإرسال")):"")
++      +button("purgeSession",s.id,release?"تحقق وحذف نهائي":"حذف نهائي",release&&(held||!paired),true)+'</span></div>'
++  };
++  const confirmed=release?(await DB.getAll("audit")).filter(a=>a.entity==="session"&&a.action==="purge"&&a.confirmed===true).reverse().slice(0,10):[];
++  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>تقدر تسترجع المحذوف هنا.'
++    +(release?' لو الشيت اختفى، احفظ الجلسة محليًا وصدّر نسخة احتياطية. ده ما بيلغيش طلب خرج بالفعل ولا بيثبت حذف الصف. لو رجع الشيت، اربط بالأصل واستأنف واضغط «إرسال الآن» ثم تحقق قبل الحذف. استرجاع الجلسة بيرجّعها للنشاط وقد يرسلها للوجهة المربوطة.':'')+'</p></div></section>'
++    +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(childRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
++    +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(sessionRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
++    +(confirmed.length?'<div class="card"><h2>آخر عمليات حذف الجلسات المؤكدة وقت التنفيذ</h2>'+confirmed.map(a=>'<p><bdi>'+E(a.entityId)+'</bdi> · '+E(U.fmtDT(a.at))+'</p>').join("")+'</div>':'')
+    +'<div class="card"><h2>مسودات متجاهَلة ('+drafts.length+')</h2>'+(drafts.length?drafts.map(d=>'<div class="snap"><span><b>'+E((Repo.children.get(d.childId)||{}).name||"؟")+'</b> · '+E(d.kind==="plan"?"مسودة خطة":"مسودة جلسة "+U.fmtDate(d.date))+' <small class="muted">'+E(U.fmtDT(d._delAt))+'</small></span><span class="row"><button class="btn sm" data-a="restoreDraft" data-id="'+E(d._key)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeDraft" data-id="'+E(d._key)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>';
+ };
+ 
+@@ -579,10 +610,22 @@ const Act={
+   },
+   /* ---- سلة المحذوفات ---- */
+   async restoreChild(el){await Repo.setDeleted("children",el.dataset.id,false,"child");await Repo.reload();UI.toast("✓ اتسترجع.");UI.keepScroll=true;UI.render()},
+-  async purgeChild(el){const c=Repo.children.get(el.dataset.id);if(!c)return;const n=(Repo.stats.get(c.id)||{}).count||0;
++  async purgeChild(el){const c=Repo.children.get(el.dataset.id);if(!c)return;const n=(await DB.getAll("sessions","childId",IDBKeyRange.only(c.id))).length;
+     if(!(await UI.typed("حذف نهائي","حذف «"+c.name+"» نهائياً مع "+n+" جلسة وكل إصدارات خطته. (التطبيق هيحاول يعمل لقطة أمان قبل الحذف)","حذف")))return;
+     try{const r=await Repo.purgeChild(c.id);UI.toast("اتحذف نهائياً ("+r.sessions+" جلسة).");UI.keepScroll=true;UI.render()}catch(e){purgeError(e)}},
+-  async restoreSession(el){await Repo.setDeleted("sessions",el.dataset.id,false,"session");await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
++  async holdDelete(el){await Act.changeDeleteHold(el,true)},
++  async resumeDelete(el){await Act.changeDeleteHold(el,false)},
++  async changeDeleteHold(el,hold){
++    try{
++      await Repo.holdDelete(el.dataset.id,hold);
++      UI.toast(hold?"اتحفظت محليًا. الحذف غير محسوم.":"تم الاستئناف. اضغط إرسال الآن وتحقق من الأصل.")
++    }catch(e){purgeError(e)}
++    UI.keepScroll=true;UI.render()
++  },
++  async restoreSession(el){
++    if(APP.channel==="release"&&(await DB.get("meta","sync"))?.v?.enabled&&
++       !await UI.confirm("استرجاع الجلسة هيرجعها للنشاط وقد يرسلها للشيت المربوط حاليًا. اتأكد من الوجهة قبل المتابعة.","استرجاع"))return;
++    await Repo.setDeleted("sessions",el.dataset.id,false,"session");await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
+   async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;await Backup.snapshot("قبل حذف جلسة نهائياً");try{await Repo.purge("sessions",el.dataset.id,"session")}catch(e){purgeError(e);return}UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
+   async restoreDraft(el){const r=await DB.get("drafts",el.dataset.id);if(!r)return;const orig=r.key.replace(/^trash:/,"").replace(/:\d+$/,"");const exists=await DB.get("drafts",orig);
+     const key=exists?orig+"#"+Date.now().toString(36):orig;const rec=Object.assign({},r,{key,del:0,delAt:null});delete rec.del;delete rec.delAt;
+diff --git a/App3/apps-script-c3/Code.gs b/App3/apps-script-c3/Code.gs
+index e8074af..fb47c35 100644
+--- a/App3/apps-script-c3/Code.gs
++++ b/App3/apps-script-c3/Code.gs
+@@ -320,11 +320,17 @@ function doPost(e) {
+   var lock = LockService.getScriptLock();
+   if (!lock.tryLock(25000)) return json_({ ok: false, error: "BUSY", retryAfter: 20, message: "الخادم مشغول — هيتعاد الإرسال تلقائياً." });
+   try {
++    // Stable spreadsheet identity across redeploys. Never expose its raw ID.
++    var book = ss_(), destination = sha_(typeof book.getId === "function" ? book.getId() : book.getUrl());
++    if (body.requireDestination && body.requireDestination !== destination)
++      return json_({ ok: false, error: "DESTINATION" });
+     var res = ingest_(body, p);
+     safeLog_({ device: res.device, specialist: p.specialist, kind: body.kind === "ping" ? "ping" : "sessions", count: res.acks.length, result: res.summary, ms: Date.now() - t0 });
+     var out = { ok: true, acks: res.acks, alerts: res.alerts, serverTime: new Date().toISOString(),
+       pairing: { id: p.id, specialist: p.specialist, center: p.centerName }, sheet: ss_().getName(), app: { name: ARLS.name, version: ARLS.version },
+       sync: { api: ARLS.syncApi } };
++    out.destination = destination;
++    if (typeof body.challenge === "string" && body.challenge.length <= 64) out.challenge = body.challenge;
+     if (res.checks) out.checks = res.checks;
+     return json_(out);
+   } catch (err) {
+@@ -402,6 +408,7 @@ function ingest_(body, p) {
+     rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
+   var changed = [], toAppend = [];
+   incoming.forEach(function (s) {
++    if (s.del && duplicates[s.id]) { acks.push({ id: s.id, rev: s.rev, status: "rejected" }); return; }
+     var i = idx[s.id];
+     if (i === undefined) { var row = rowOf_(KS, s); toAppend.push(row); rows.push(row); idx[s.id] = rows.length - 1; changed.push({ s: s, isNew: true }); acks.push({ id: s.id, rev: s.rev, status: "inserted", match: true, stored: { rev: s.rev, upd: s.updatedAt, at: s.arrivedAt, mine: true } }); return; }
+     var have = int_(rows[i][cRev - 1], 0);
+diff --git a/tests/test_batch3.py b/tests/test_batch3.py
+new file mode 100644
+index 0000000..f6c053a
+--- /dev/null
++++ b/tests/test_batch3.py
+@@ -0,0 +1,234 @@
++"""Batch 3 P0, isolated Chrome and local Apps Script emulator only.
++python -B tests/test_batch3.py FILE.html OUTPUT.json [case ...]
++"""
++import hashlib
++import json
++from pathlib import Path
++import subprocess
++import sys
++from playwright.sync_api import sync_playwright
++from observe_sync import NODE
++
++# Each tuple is (action, expected local result, expected active rows on A).
++# Held = available in trash. Purged = recoverable via snapshot, one audit event.
++CASES = {
++    "clear": ("clear sync cache and delete before transfer", "held", 1),
++    "unlink": ("clear sync cache, unpair, delete and purge", "held", 1),
++    "trash-unlink": ("unpair while in trash", "held", 1),
++    "empty-origin": ("erase route and sync, unpair and delete", "held", 1),
++    "corrupt": ("damage receipt, unpair, delete", "held", 1),
++    "reopen": ("clear sync cache, unpair, reload and delete", "held", 1),
++    "switch": ("switch URL after confirmation", "held", 0),
++    "reroute": ("clear sync cache, pair B before delete, attempt transfer", "held", 1),
++    "lost": ("original sheet has no matching row on verification", "held", 0),
++    "nonce": ("replay a response to a different challenge", "held", 0),
++    "book": ("same deployment URL now points at another sheet", "held", 0),
++    "pin-lost": ("clear route and sync active row again, then try deletion", "held", 1),
++    "unavailable": ("verification network failure", "held", 0),
++    "old": ("verification without receipt metadata", "held", 0),
++    "retry": ("three offline verification failures, restore network", "purged", 0),
++    "child": ("purge parent of pending session", "held", 1),
++    "draft": ("purge parent with existing draft despite session delivery", "held", 0),
++    "late-edit": ("remote revision arrives after verify read", "recoverable", 1),
++    "changed": ("change local content without revision bump", "held", 0),
++    "late-response": ("unpair during verification round trip", "held", 0),
++    "duplicate": ("send identical deletion twice after losing first reply", "purged", 0),
++    "concurrent": ("race two local purge requests", "purged", 0),
++    "clock": ("advance client clock one day with remote row still active", "held", 1),
++    "backup": ("merge trash backup after blocked purge", "held", 1),
++    "undo": ("restore from trash after blocked purge", "active", 1),
++    "replay": ("replay old receipt after undo and second delete", "held", 0),
++    "foreign": ("substitute foreign scope on proof", "held", 0),
++    "incomplete": ("remove digest from proof", "held", 0),
++    "restart": ("lose cache and pairing, trash, reload, restore original route and retry", "purged", 0),
++    "archive": ("hold pending record, send and attempt purge", "archive", 1),
++    "resume": ("hold, skip transmission then resume with original destination", "purged", 0),
++    "archive-reopen": ("hold and reload, attempt transfer and purge", "archive", 1),
++}
++
++SCRIPT = """async ([code,mode,stage])=>{
++ const {Repo:R,Sync:S,DB,U,Backup:B}=ARST;
++ S.kick=()=>{};
++ const info=S.decode(code),id='p0-session',childId='p0-child';
++ const get=()=>DB.get('sessions',id);
++ const mark=del=>R.setDeleted('sessions',id,del,'session');
++ const clear=()=>DB.tx(['sync'],'readwrite',s=>s.sync.clear());
++ const child=['child','draft'].includes(mode);
++ let verifying=false, posts=0, wrong=0, checks=0, fails=0, attempts=0, blocked=0, faults=0;
++ const purge=async()=>{
++   attempts++;
++   try{if(child)await R.purgeChild(childId);else await R.purge('sessions',id,'session')}
++   catch(e){blocked++;return false}
++   return true
++ };
++ S.transport={post:async(url,body)=>{
++   if(url!==info.url){wrong++;throw Error('wrong destination')}
++   const reply=await window.mockPost(body);
++   if(body.sessions.some(x=>x.del)){
++     posts++;
++     if(mode==='duplicate'&&posts===1){faults++;throw Error('lost response')}
++   }
++   if(verifying && body.kind==='ping'){
++     checks++;
++     if(mode==='nonce'){reply.challenge='prior';faults++}
++     if(mode==='book'){reply.destination='0'.repeat(64);faults++}
++     if(mode==='unavailable'||mode==='retry'&&fails++<3){faults++;throw Error('offline')}
++     if(mode==='old'){delete reply.checks;faults++}
++     if(mode==='lost'){reply.checks=[{id,have:0,match:false,stored:null}];faults++}
++     if(mode==='late-response'){await S.unpair();faults++}
++     if(mode==='late-edit'&&!faults){
++       const row={...await S.payload(id),del:0,rev:3,notes:'synthetic remote edit'};
++       const data=await S.body('sessions',[row]);
++       data.device.id='other-device';
++       await window.mockPost(data);faults++
++     }
++   }
++   return reply
++ }};
++ if(stage===0){
++   await S.pair(info);
++   await R.saveChild({id:childId,name:'Synthetic fixture'},{isNew:true});
++   await R.saveSession({id,childId,activities:[],nonce:'synthetic',date:U.today(),notes:'fixture'},{isNew:true});
++   await S.run(true);
++   const before=await window.mockPost(null);
++   if(before.active!==1||before.rows!==1||!(await get()))throw Error('setup');
++   if(['clear','unlink','empty-origin','reopen','restart','reroute'].includes(mode))await clear();
++   if(mode==='empty-origin')await DB.tx(['meta'],'readwrite',s=>s.meta.delete('route:'+id));
++   if(mode==='corrupt')await DB.tx(['sync'],'readwrite',s=>s.sync.put({id,u:'',rev:'bad'}));
++   if(['unlink','empty-origin','corrupt','reopen','restart','reroute'].includes(mode))await S.unpair();
++   if(mode==='pin-lost'){
++     await clear();
++     await DB.tx(['meta'],'readwrite',s=>s.meta.delete('route:'+id));
++     await S.run(true)
++   }
++   if(mode==='reroute')await S.pair({...info,url:info.url+'changed'});
++   if(mode!=='reopen')await mark(true);
++   if(mode==='archive-reopen')await R.holdDelete(id,true);
++   if(['reopen','restart','archive-reopen'].includes(mode))return {reload:true};
++ }else if(mode==='reopen')await mark(true);
++ else if(mode==='restart')await S.pair(info);
++ if(mode==='trash-unlink')await S.unpair();
++ if(child)await R.setDeleted('children',childId,true,'child');
++ if(mode==='draft')await DB.tx(['drafts'],'readwrite',s=>s.drafts.put({key:'pending-draft',childId}));
++ if(mode==='clock'){const now=Date.now;Date.now=()=>now()+86400000}
++ if(['archive','resume'].includes(mode)){
++   await R.holdDelete(id,true);
++   await S.run(true);
++   if(posts||!(await get()).deleteHold)throw Error('archive failed');
++   if(mode==='resume')await R.holdDelete(id,false)
++ }
++ if(!['clear','unlink','empty-origin','corrupt','reopen','trash-unlink','child','backup','undo','clock'].includes(mode))await S.run(true);
++ if(mode==='duplicate')await S.run(true);
++ if(mode==='switch'){await S.unpair();await S.pair({...info,url:info.url+'changed'})}
++ if(mode==='changed'){
++   const row=await get();row.p.notes='new';
++   await DB.tx(['sessions'],'readwrite',s=>s.sessions.put(row))
++ }
++ if(['replay','foreign','incomplete'].includes(mode)){
++   const ack=await DB.get('sync',id);
++   if(mode==='replay'){await mark(false);await mark(true)}
++   if(mode==='foreign')ack.deleteAck.u='foreign';
++   if(mode==='incomplete')delete ack.deleteAck.digest;
++   await S.record([ack])
++ }
++ verifying=true;
++ if(mode==='retry')for(let i=0;i<3;i++)if(await purge()||!(await get()))throw Error('early purge');
++ if(mode==='concurrent')await Promise.all([purge(),purge()]);
++ else await purge();
++ if(mode==='undo')await mark(false);
++ if(mode==='backup'){
++   const file=await B.fileBody();
++   const preview=await B.preview(file,'merge',null,'synthetic');
++   await B.restore(file,'merge',null,null,{preview})
++ }
++ const row=await get(),local=!row?'purged':!row.del?'active':row.deleteHold?'archive':'held';
++ const snap=(await DB.getAll('snapshots')).some(x=>x.p?.data?.sessions?.some(r=>r.id===id&&r.del&&r.p.notes==='fixture'));
++ const log=(await DB.getAll('audit')).filter(x=>x.entityId===(child?childId:id));
++ return {local,snap,attempts,blocked,posts,wrong,checks,faults,
++   purges:log.filter(x=>x.action==='purge').length,
++   child:!!await DB.get('children',childId),draft:!!await DB.get('drafts','pending-draft'),
++   remote:await window.mockPost(null)}
++}"""
++
++def run(browser, html, mode):
++    ctx = browser.new_context(service_workers="block")
++    url = "http://127.0.0.1:8897/"
++    with subprocess.Popen(["node", "-e", NODE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
++                          encoding="utf8") as proc:
++        try:
++            code = json.loads(proc.stdout.readline())
++
++            def post(data):
++                proc.stdin.write(json.dumps(data)+"\n")
++                proc.stdin.flush()
++                return json.loads(proc.stdout.readline())
++
++            page = ctx.new_page()
++            page.expose_function("mockPost", post)
++            ctx.route("**/*", lambda r: r.fulfill(body=html, content_type="text/html; charset=utf-8")
++                      if r.request.url == url else r.abort())
++            for stage in (0, 1):
++                if stage:
++                    page.reload()
++                else:
++                    page.goto(url)
++                page.wait_for_function("()=>window.ARST && document.querySelector('#view')?.textContent.trim()")
++                result = page.evaluate(SCRIPT, [code, mode, stage])
++                if not result.get("reload"):
++                    return result
++            raise RuntimeError("reload loop")
++        finally:
++            proc.terminate()
++            ctx.close()
++
++
++def assess(mode, r, local, active):
++    success = local == "purged"
++    checks = dict(
++        remote=r["remote"] == {"rows": 1, "active": active},
++        child=r["child"] and (mode != "draft" or r["draft"]),
++        destination=r["wrong"] == 0,
++        local=r["local"] == local,
++        count=r["purges"] == int(success),
++        gate=r["attempts"]-r["blocked"] == int(success),
++    )
++    if local == "recoverable":
++        checks.update(local=r["local"] == "held" or r["local"] == "purged" and r["snap"],
++                      count=r["purges"] == int(r["local"] == "purged"),
++                      gate=r["attempts"] == 1)
++    if success:
++        checks.update(retained=r["snap"], verified=r["checks"] >= 1)
++    if mode in ("nonce","book","lost","unavailable","old","late-response","duplicate","late-edit","retry"):
++        checks["injected"] = r["faults"] == (3 if mode == "retry" else 1)
++    if mode == "duplicate":
++        checks["repeated"] = r["posts"] == 2
++    if mode in ("archive","archive-reopen"):
++        checks["unsent"] = r["posts"] == 0
++    return checks
++
++
++if __name__ == "__main__":
++    html = Path(sys.argv[1]).read_bytes()
++    out = Path(sys.argv[2])
++    cases = {}
++    result = dict(app=hashlib.sha256(html).hexdigest(),
++                  gas=hashlib.sha256(Path("App3/apps-script-c3/Code.gs").read_bytes()).hexdigest(),
++                  cases=cases)
++    with sync_playwright() as pw:
++        browser = pw.chromium.launch(channel="chrome")
++        result["chrome"] = browser.version
++        for mode in sys.argv[3:] or CASES:
++            action, local, active = CASES[mode]
++            record = dict(before="one local session and one active row on mock A", action=action,
++                          expected=dict(local=local, active=active, rows=1))
++            try:
++                actual = run(browser, html, mode)
++                checks = assess(mode, actual, local, active)
++                record.update(actual=actual, checks=checks, ok=all(checks.values()))
++            except Exception as exc:
++                record.update(ok=False, error=type(exc).__name__)
++            cases[mode] = record
++            out.write_text(json.dumps(result, indent=2), encoding="utf8")
++            print(mode, record["ok"], record.get("error",""), flush=True)
++        browser.close()
++    sys.exit(int(not all(row["ok"] for row in cases.values())))
+diff --git a/tests/test_delete_ack.py b/tests/test_delete_ack.py
+index 183bf47..1720803 100644
+--- a/tests/test_delete_ack.py
++++ b/tests/test_delete_ack.py
+@@ -72,7 +72,8 @@ if __name__ == "__main__":
+             r=observe(browser,data,case,CONTRACT)
+             # Batch 2 mandates immediate revalidation even after an earlier
+             # acknowledgement. "unpaired" cannot pass until the original is linked.
+-            block=case not in ("confirmed","offline-only","child-confirmed")
++            # Batch 3 requires fresh proof even when an empty history looks offline-only.
++            block=case not in ("confirmed","child-confirmed")
+             ok=(r["kept"]==block and r["child"]==(case!="child-confirmed")
+                 and r["error"]==("DELETE_NOT_CONFIRMED" if block else "")
+                 and (case!="pending" or r["undo"])
+diff --git a/tests/test_trash_ui.py b/tests/test_trash_ui.py
+new file mode 100644
+index 0000000..0312ccf
+--- /dev/null
++++ b/tests/test_trash_ui.py
+@@ -0,0 +1,58 @@
++"""Release-channel trash UI in an isolated, offline Chromium profile."""
++import hashlib
++import json
++import sys
++from pathlib import Path
++from playwright.sync_api import sync_playwright
++
++
++def inspect(html):
++    checks = {}
++    with sync_playwright() as pw:
++        browser = pw.chromium.launch(channel="chrome")
++        page = browser.new_page(service_workers="block", viewport={"width":390,"height":844})
++        page.set_default_timeout(5000)
++        url = "http://127.0.0.1:8897/"
++        page.route("**/*", lambda r: r.fulfill(body=html, content_type="text/html; charset=utf-8")
++                   if r.request.url == url else r.abort())
++        page.goto(url)
++        page.locator("#view").get_by_text("طفل جديد", exact=False).first.wait_for()
++        page.evaluate("""async()=>{
++            const {Repo:R,Sync:S,U}=ARST;
++            S.kick=()=>{};
++            await R.saveChild({id:'lab-child',name:'وهمي'},{isNew:true});
++            await R.saveSession({id:'lab-session',childId:'lab-child',nonce:'ui-test',date:U.today(),activities:[]},{isNew:true});
++            await R.setDeleted('sessions','lab-session',true,'session');
++            location.hash='#/trash';
++        }""")
++        def button(action):
++            return page.locator('#view [data-a="'+action+'"][data-id="lab-session"]')
++        button("restoreSession").wait_for()
++        def row():
++            return page.evaluate("""async()=>{
++                const s=await ARST.DB.get('sessions','lab-session');
++                return [!!s?.del,!!s?.deleteHold,!!s]
++            }""")
++        checks["unknownExplained"]="الأصل غير معروف" in page.locator("#view").inner_text()
++        checks["purgeUnavailable"]=not button("purgeSession").count() or not button("purgeSession").is_enabled()
++        checks["parkAvailable"]=button("holdDelete").is_visible()
++        if checks["parkAvailable"]:
++            button("holdDelete").click()
++            button("resumeDelete").wait_for()
++            checks["parked"]=row()==[True,True,True]
++            page.reload()
++            button("resumeDelete").wait_for()
++            checks["persists"]=row()==[True,True,True] and "محفوظة محليًا" in page.locator("#view").inner_text()
++            checks["resumeBlocked"]=not button("resumeDelete").is_enabled()
++            button("restoreSession").click()
++            button("restoreSession").wait_for(state="detached")
++            checks["restored"]=row()==[False,False,True]
++        browser.close()
++    return checks
++
++
++if __name__ == "__main__":
++    html = Path(sys.argv[1]).read_bytes()
++    checks = inspect(html)
++    print(json.dumps(dict(sha256=hashlib.sha256(html).hexdigest(), checks=checks)))
++    sys.exit(int(not all(checks.values())))

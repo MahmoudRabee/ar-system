@@ -1,0 +1,19 @@
+PASS {"mode": "pending", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": true}
+PASS {"mode": "confirmed", "error": "", "reported": "delivered", "kept": false, "child": true, "undo": false}
+PASS {"mode": "restore-again", "error": "DELETE_NOT_CONFIRMED", "reported": "delivered", "kept": true, "child": true, "undo": false}
+PASS {"mode": "scope-change", "error": "DELETE_NOT_CONFIRMED", "reported": "delivered", "kept": true, "child": true, "undo": false}
+PASS {"mode": "diverged", "error": "DELETE_NOT_CONFIRMED", "reported": "diverged", "kept": true, "child": true, "undo": false}
+PASS {"mode": "same", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "rejected", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "wrong-rev", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "unknown", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+FAIL {"mode": "offline-only", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "unpaired", "error": "DELETE_NOT_CONFIRMED", "reported": "delivered", "kept": true, "child": true, "undo": false}
+PASS {"mode": "unlink-pending", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "child-race", "error": "DELETE_NOT_CONFIRMED", "reported": "delivered", "kept": true, "child": true, "undo": false}
+PASS {"mode": "child-pending", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "child-active", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "child-confirmed", "error": "", "reported": "delivered", "kept": false, "child": false, "undo": false}
+PASS {"mode": "unlink-before-send", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+PASS {"mode": "negative-match", "error": "DELETE_NOT_CONFIRMED", "reported": "pending", "kept": true, "child": true, "undo": false}
+['offline-only']

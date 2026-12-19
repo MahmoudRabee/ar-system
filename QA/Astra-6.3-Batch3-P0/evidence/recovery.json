@@ -1,0 +1,271 @@
+{
+  "build": "8aa44cf8086d2cac93ca4136618ec1023172828eea22fa43b4e3dcf76de5c2bb",
+  "chrome": "159.0.8154.112",
+  "cases": {
+    "require": {
+      "action": "replace without preview",
+      "expected": "PREVIEW_REQUIRED, unchanged",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "PREVIEW_REQUIRED",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "snapshot": {
+      "action": "force null safety snapshot",
+      "expected": "SNAPSHOT_FAILED, unchanged",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "SNAPSHOT_FAILED",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "readback": {
+      "action": "return nonexistent snapshot id",
+      "expected": "SNAPSHOT_FAILED, unchanged",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "SNAPSHOT_FAILED",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "quota": {
+      "action": "throw QuotaExceededError at snapshot write",
+      "expected": "SNAPSHOT_FAILED, unchanged",
+      "checks": {
+        "failure": true,
+        "unchanged": true,
+        "injected": true
+      },
+      "facts": {
+        "failure": "SNAPSHOT_FAILED",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "wipe": {
+      "action": "force snapshot failure before wipe",
+      "expected": "SNAPSHOT_FAILED, unchanged",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "SNAPSHOT_FAILED",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "race": {
+      "action": "other IndexedDB connection edits session after snapshot",
+      "expected": "PREVIEW_STALE, preserve edit",
+      "checks": {
+        "failure": true,
+        "unchanged": true,
+        "changed": true
+      },
+      "facts": {
+        "failure": "PREVIEW_STALE",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "wipe-safe": {
+      "action": "wipe with local-only safety copy",
+      "expected": "WIPE_REQUIRES_EXTERNAL, unchanged",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "WIPE_REQUIRES_EXTERNAL",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "stale": {
+      "action": "modify stored session content with same timestamp after preview",
+      "expected": "PREVIEW_STALE, preserve edit",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "PREVIEW_STALE",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "file": {
+      "action": "swap valid input after preview",
+      "expected": "PREVIEW_STALE, unchanged",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "PREVIEW_STALE",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "linked": {
+      "action": "omit session after actual write on local C3 mock",
+      "expected": "visible source and state, LINKED_REMOVAL, one active sheet row",
+      "checks": {
+        "failure": true,
+        "unchanged": true,
+        "source": true,
+        "verified": true,
+        "sheet": true
+      },
+      "facts": {
+        "failure": "LINKED_REMOVAL",
+        "committed": false,
+        "before": 1,
+        "activeSheet": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "replace": {
+      "action": "preview and replace unlinked data",
+      "expected": "old session absent, recoverable from snapshot",
+      "checks": {
+        "preview": true,
+        "removed": true,
+        "recoverable": true
+      },
+      "facts": {
+        "failure": "",
+        "committed": false,
+        "before": 1,
+        "after": 0
+      },
+      "ok": true
+    },
+    "plain": {
+      "action": "merge divergent child, plan and session twice",
+      "expected": "three quarantined, unchanged live rows, no duplicate",
+      "checks": {
+        "first": true,
+        "stable": true,
+        "quarantine": true,
+        "payloads": true,
+        "active": true,
+        "original": true,
+        "visible": true,
+        "sync": true
+      },
+      "facts": {
+        "failure": "",
+        "committed": false,
+        "before": 1,
+        "conflicts": 3,
+        "after": 1
+      },
+      "ok": true
+    },
+    "encrypted": {
+      "action": "merge independently encrypted child, plan and session twice into encrypted DB",
+      "expected": "three encrypted conflicts; one live session",
+      "checks": {
+        "first": true,
+        "stable": true,
+        "quarantine": true,
+        "payloads": true,
+        "active": true,
+        "original": true,
+        "visible": true,
+        "sync": true,
+        "noPlaintext": true
+      },
+      "facts": {
+        "failure": "",
+        "committed": false,
+        "before": 1,
+        "conflicts": 3,
+        "after": 1
+      },
+      "ok": true
+    },
+    "wrong": {
+      "action": "attempt encrypted merge with incorrect password",
+      "expected": "no writes and no conflicts",
+      "checks": {
+        "failure": true,
+        "unchanged": true
+      },
+      "facts": {
+        "failure": "Error",
+        "committed": false,
+        "before": 1,
+        "after": 1
+      },
+      "ok": true
+    },
+    "reload": {
+      "action": "inject stats index failure after successful merge write",
+      "expected": "explicit RELOAD_FAILED with committed flag",
+      "checks": {
+        "disclosed": true,
+        "written": true
+      },
+      "facts": {
+        "failure": "RELOAD_FAILED",
+        "committed": true,
+        "before": 1,
+        "after": 2
+      },
+      "ok": true
+    },
+    "large": {
+      "action": "merge 500 different sessions then repeat",
+      "expected": "501 unique sessions and no quarantine",
+      "checks": {
+        "first": true,
+        "stable": true,
+        "noConflicts": true,
+        "noDuplicates": true
+      },
+      "facts": {
+        "failure": "",
+        "committed": false,
+        "before": 1,
+        "conflicts": 0,
+        "after": 501
+      },
+      "ok": true
+    }
+  }
+}

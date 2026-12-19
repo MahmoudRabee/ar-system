@@ -1,0 +1,50 @@
+[
+  {
+    "test": "U1 insert: inserted, match true, stored.rev, stored.mine, sync.api 2",
+    "pass": true
+  },
+  {
+    "test": "U2 resend same stamp: same, match true, sessions sheet unchanged",
+    "pass": true
+  },
+  {
+    "test": "U3 same rev other stamp: same, match false, stored = A's stamp, mine false, nothing written",
+    "pass": true
+  },
+  {
+    "test": "U4 older: older, match false, stored.rev 3",
+    "pass": true
+  },
+  {
+    "test": "U5 empty stamp stored or incoming: match null",
+    "pass": true
+  },
+  {
+    "test": "U6 Date-valued stamp compared as yyyy-MM-dd HH:mm:ss in the sheet time zone",
+    "pass": true
+  },
+  {
+    "test": "U7 verify: same copy / newer on sheet / device newer / other copy / missing; malformed skipped; sessions sheet unchanged",
+    "pass": true
+  },
+  {
+    "test": "D1 duplicate remote id cannot authorize purge",
+    "pass": true
+  },
+  {
+    "test": "U8 verify capped at 50",
+    "pass": true
+  },
+  {
+    "test": "U9 mixed batch: inserted / same+match / same+mismatch / rejected (rejected unchanged {id,rev,status})",
+    "pass": true
+  },
+  {
+    "test": "U10 log row counts «نفس الإصدار بنسخة مختلفة»",
+    "pass": true
+  },
+  {
+    "test": "U11 every 1.0.0 response key still present",
+    "pass": true
+  }
+]

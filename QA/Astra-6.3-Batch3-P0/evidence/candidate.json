@@ -1,0 +1,1149 @@
+{
+  "app": "8aa44cf8086d2cac93ca4136618ec1023172828eea22fa43b4e3dcf76de5c2bb",
+  "gas": "13b2d63b63e491a348f8ab4c16738b9328e2392ab6a378cddac583e1a36714eb",
+  "cases": {
+    "clear": {
+      "before": "one local session and one active row on mock A",
+      "action": "clear sync cache and delete before transfer",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "unlink": {
+      "before": "one local session and one active row on mock A",
+      "action": "clear sync cache, unpair, delete and purge",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "trash-unlink": {
+      "before": "one local session and one active row on mock A",
+      "action": "unpair while in trash",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "empty-origin": {
+      "before": "one local session and one active row on mock A",
+      "action": "erase route and sync, unpair and delete",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "corrupt": {
+      "before": "one local session and one active row on mock A",
+      "action": "damage receipt, unpair, delete",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "reopen": {
+      "before": "one local session and one active row on mock A",
+      "action": "clear sync cache, unpair, reload and delete",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "switch": {
+      "before": "one local session and one active row on mock A",
+      "action": "switch URL after confirmation",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "reroute": {
+      "before": "one local session and one active row on mock A",
+      "action": "clear sync cache, pair B before delete, attempt transfer",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "lost": {
+      "before": "one local session and one active row on mock A",
+      "action": "original sheet has no matching row on verification",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "nonce": {
+      "before": "one local session and one active row on mock A",
+      "action": "replay a response to a different challenge",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "book": {
+      "before": "one local session and one active row on mock A",
+      "action": "same deployment URL now points at another sheet",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "pin-lost": {
+      "before": "one local session and one active row on mock A",
+      "action": "clear route and sync active row again, then try deletion",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "unavailable": {
+      "before": "one local session and one active row on mock A",
+      "action": "verification network failure",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "old": {
+      "before": "one local session and one active row on mock A",
+      "action": "verification without receipt metadata",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "retry": {
+      "before": "one local session and one active row on mock A",
+      "action": "three offline verification failures, restore network",
+      "expected": {
+        "local": "purged",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "purged",
+        "snap": true,
+        "attempts": 4,
+        "blocked": 3,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 4,
+        "faults": 3,
+        "purges": 1,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "retained": true,
+        "verified": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "child": {
+      "before": "one local session and one active row on mock A",
+      "action": "purge parent of pending session",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "draft": {
+      "before": "one local session and one active row on mock A",
+      "action": "purge parent with existing draft despite session delivery",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": true,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "late-edit": {
+      "before": "one local session and one active row on mock A",
+      "action": "remote revision arrives after verify read",
+      "expected": {
+        "local": "recoverable",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "purged",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 0,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 1,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "changed": {
+      "before": "one local session and one active row on mock A",
+      "action": "change local content without revision bump",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": false,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "late-response": {
+      "before": "one local session and one active row on mock A",
+      "action": "unpair during verification round trip",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "injected": true
+      },
+      "ok": true
+    },
+    "duplicate": {
+      "before": "one local session and one active row on mock A",
+      "action": "send identical deletion twice after losing first reply",
+      "expected": {
+        "local": "purged",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "purged",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 0,
+        "posts": 2,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 1,
+        "purges": 1,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "retained": true,
+        "verified": true,
+        "injected": true,
+        "repeated": true
+      },
+      "ok": true
+    },
+    "concurrent": {
+      "before": "one local session and one active row on mock A",
+      "action": "race two local purge requests",
+      "expected": {
+        "local": "purged",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "purged",
+        "snap": true,
+        "attempts": 2,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 2,
+        "faults": 0,
+        "purges": 1,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "retained": true,
+        "verified": true
+      },
+      "ok": true
+    },
+    "clock": {
+      "before": "one local session and one active row on mock A",
+      "action": "advance client clock one day with remote row still active",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "backup": {
+      "before": "one local session and one active row on mock A",
+      "action": "merge trash backup after blocked purge",
+      "expected": {
+        "local": "held",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "undo": {
+      "before": "one local session and one active row on mock A",
+      "action": "restore from trash after blocked purge",
+      "expected": {
+        "local": "active",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "active",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "replay": {
+      "before": "one local session and one active row on mock A",
+      "action": "replay old receipt after undo and second delete",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "foreign": {
+      "before": "one local session and one active row on mock A",
+      "action": "substitute foreign scope on proof",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "incomplete": {
+      "before": "one local session and one active row on mock A",
+      "action": "remove digest from proof",
+      "expected": {
+        "local": "held",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "held",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true
+      },
+      "ok": true
+    },
+    "restart": {
+      "before": "one local session and one active row on mock A",
+      "action": "lose cache and pairing, trash, reload, restore original route and retry",
+      "expected": {
+        "local": "purged",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "purged",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 0,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 1,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "retained": true,
+        "verified": true
+      },
+      "ok": true
+    },
+    "archive": {
+      "before": "one local session and one active row on mock A",
+      "action": "hold pending record, send and attempt purge",
+      "expected": {
+        "local": "archive",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "archive",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "unsent": true
+      },
+      "ok": true
+    },
+    "resume": {
+      "before": "one local session and one active row on mock A",
+      "action": "hold, skip transmission then resume with original destination",
+      "expected": {
+        "local": "purged",
+        "active": 0,
+        "rows": 1
+      },
+      "actual": {
+        "local": "purged",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 0,
+        "posts": 1,
+        "wrong": 0,
+        "checks": 1,
+        "faults": 0,
+        "purges": 1,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 0
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "retained": true,
+        "verified": true
+      },
+      "ok": true
+    },
+    "archive-reopen": {
+      "before": "one local session and one active row on mock A",
+      "action": "hold and reload, attempt transfer and purge",
+      "expected": {
+        "local": "archive",
+        "active": 1,
+        "rows": 1
+      },
+      "actual": {
+        "local": "archive",
+        "snap": true,
+        "attempts": 1,
+        "blocked": 1,
+        "posts": 0,
+        "wrong": 0,
+        "checks": 0,
+        "faults": 0,
+        "purges": 0,
+        "child": true,
+        "draft": false,
+        "remote": {
+          "rows": 1,
+          "active": 1
+        }
+      },
+      "checks": {
+        "remote": true,
+        "child": true,
+        "destination": true,
+        "local": true,
+        "count": true,
+        "gate": true,
+        "unsent": true
+      },
+      "ok": true
+    }
+  },
+  "chrome": "159.0.8154.112"
+}

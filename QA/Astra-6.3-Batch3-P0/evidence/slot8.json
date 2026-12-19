@@ -1,0 +1,76 @@
+{
+  "G16": {
+    "ok": true,
+    "checks": {
+      "no_external_backup": true,
+      "cloud_before": true,
+      "sampled_home_after_save": true,
+      "no_warning_while_sending": true,
+      "cloud_after": true
+    }
+  },
+  "G17": {
+    "ok": true,
+    "checks": {
+      "focus_set": true,
+      "no_exception_direct": true,
+      "no_connected_card_direct": true,
+      "flow_toast": true,
+      "flow_pairing_form": true,
+      "flow_no_page_error": true
+    }
+  },
+  "G18": {
+    "ok": true,
+    "checks": {
+      "encrypted": true,
+      "known_issue": true,
+      "locked": true,
+      "no_toast_after_unlock": true,
+      "line_after_unlock": true,
+      "no_toast_after_reload": true,
+      "line_after_reload": true,
+      "no_page_error": true
+    }
+  },
+  "G19": {
+    "ok": true,
+    "checks": {
+      "unpaired_form": true,
+      "focus_in_box": true,
+      "code_kept_focused": true,
+      "focus_kept": true,
+      "focus_left": true,
+      "code_kept_unfocused": true,
+      "no_page_error": true
+    }
+  },
+  "G20": {
+    "ok": true,
+    "checks": {
+      "a_no_note": true,
+      "healthy_before_reopen": true,
+      "c_sampled": true,
+      "c_no_failure_claim": true,
+      "b2_no_note_direct": true,
+      "b_no_note_flow": true,
+      "b_pairing_form": true,
+      "no_page_error": true
+    }
+  },
+  "G21": {
+    "ok": true,
+    "checks": {
+      "no_external_backup": true,
+      "healthy_before_reopen": true,
+      "h_sampled": true,
+      "h_no_warning_frame": true,
+      "h_cloud_at_end": true,
+      "u_send_failed": true,
+      "u_sampled": true,
+      "u_no_cloud_frame": true,
+      "u_warning_at_end": true,
+      "no_page_error": true
+    }
+  }
+}
