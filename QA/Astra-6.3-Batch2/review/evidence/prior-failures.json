@@ -1,0 +1,285 @@
+{
+  "boundary": {
+    "sha256": "e5e4ce0ee9e6c834d0a1253875a6770f36761a41d6ef82848380b136fa672dfe",
+    "checks": {
+      "oldTrialCredentialCleared": false,
+      "validBackup": true,
+      "missingBindBlocked": false,
+      "historyFiltered": false,
+      "statsFiltered": false,
+      "storageRetained": true,
+      "uploadFiltered": false,
+      "tallyFiltered": false,
+      "encryptedFiltered": false,
+      "transientAllowed": true,
+      "stuckNotHealthy": false,
+      "noExternalRequests": true
+    }
+  },
+  "recovery": {
+    "require": false,
+    "snapshot": false,
+    "readback": false,
+    "quota": false,
+    "wipe": false,
+    "stale": false,
+    "file": false,
+    "linked": false,
+    "replace": false,
+    "plain": false,
+    "encrypted": false,
+    "wrong": true,
+    "reload": false,
+    "large": true
+  },
+  "recoveryBuild": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+  "delete": [
+    {
+      "app": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "gas": "0cfd268f91a10fe41c827a4c427f532403e8ca4d24701f813658082fb01a15c7"
+    },
+    {
+      "actual": {
+        "mode": "lost",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 0
+        },
+        "kept": true,
+        "writes": 2,
+        "lost": true,
+        "pings": 0,
+        "error": "DELETE_NOT_CONFIRMED"
+      },
+      "expected": {
+        "held": false,
+        "active": 0,
+        "rows": 1
+      },
+      "ok": false
+    },
+    {
+      "actual": {
+        "mode": "remote-edit",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 1
+        },
+        "kept": false,
+        "writes": 1,
+        "lost": false,
+        "pings": 0,
+        "error": ""
+      },
+      "expected": {
+        "held": true,
+        "active": 1,
+        "rows": 1
+      },
+      "ok": false
+    },
+    {
+      "actual": {
+        "mode": "relink",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 0
+        },
+        "kept": false,
+        "writes": 1,
+        "lost": false,
+        "pings": 0,
+        "error": ""
+      },
+      "expected": {
+        "held": false,
+        "active": 0,
+        "rows": 1
+      },
+      "ok": false
+    },
+    {
+      "actual": {
+        "mode": "different",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 0
+        },
+        "kept": false,
+        "writes": 1,
+        "lost": false,
+        "pings": 0,
+        "error": ""
+      },
+      "expected": {
+        "held": true,
+        "active": 1,
+        "rows": 1
+      },
+      "ok": false
+    },
+    {
+      "actual": {
+        "mode": "stale-tab",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 0
+        },
+        "kept": true,
+        "writes": 1,
+        "lost": false,
+        "pings": 0,
+        "error": "DELETE_NOT_CONFIRMED"
+      },
+      "expected": {
+        "held": true,
+        "active": 1,
+        "rows": 1
+      },
+      "ok": false
+    },
+    {
+      "actual": {
+        "mode": "changed-content",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 0
+        },
+        "kept": false,
+        "writes": 1,
+        "lost": false,
+        "pings": 0,
+        "error": ""
+      },
+      "expected": {
+        "held": true,
+        "active": 0,
+        "rows": 1
+      },
+      "ok": false
+    },
+    {
+      "actual": {
+        "mode": "offline",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 0
+        },
+        "kept": false,
+        "writes": 1,
+        "lost": false,
+        "pings": 0,
+        "error": ""
+      },
+      "expected": {
+        "held": true,
+        "active": 0,
+        "rows": 1
+      },
+      "ok": false
+    },
+    {
+      "actual": {
+        "mode": "concurrent",
+        "before": {
+          "rows": 1,
+          "active": 1
+        },
+        "mid": {
+          "rows": 1,
+          "active": 0
+        },
+        "after": {
+          "rows": 1,
+          "active": 0
+        },
+        "kept": false,
+        "writes": 1,
+        "lost": false,
+        "pings": 0,
+        "error": ""
+      },
+      "expected": {
+        "held": true,
+        "active": 0,
+        "rows": 1
+      },
+      "ok": false
+    }
+  ],
+  "duplicate": [
+    {
+      "name": "D1 duplicate remote id cannot authorize purge",
+      "pass": false,
+      "detail": {
+        "id": "s-double",
+        "have": 1,
+        "match": true,
+        "stored": {
+          "deleted": false,
+          "deleteDigest": "",
+          "rev": 1,
+          "upd": "2026-12-10 10:00:00",
+          "at": "2026-12-19 20:04:45",
+          "mine": true
+        }
+      }
+    }
+  ]
+}

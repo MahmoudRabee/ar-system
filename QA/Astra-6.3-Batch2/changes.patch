@@ -1,0 +1,1324 @@
+diff --git a/.github/workflows/trial.yml b/.github/workflows/trial.yml
+index a2ab306..dc491e7 100644
+--- a/.github/workflows/trial.yml
++++ b/.github/workflows/trial.yml
+@@ -38,7 +38,7 @@ jobs:
+       - name: Test C3 sheet in local emulator
+         run: |
+           node tests/c3/test_gas_c3.js App3/apps-script-c3 results.json
+-          node -e "const r=require('./results.json'); if(r.total<11 || r.passed!==r.total) process.exit(1)"
++          node -e "const r=require('./results.json'); if(r.total<12 || r.passed!==r.total) process.exit(1)"
+       - name: Test trial in Chrome
+         run: |
+           python -m pip install playwright==1.55.0
+@@ -51,6 +51,10 @@ jobs:
+         run: |
+           python App2/source/build.py
+           python tests/test_delete_ack.py App2/source/dist/AR-Session-Tracker.html
++          python tests/test_two_tabs.py App2/source/dist/AR-Session-Tracker.html
++          python tests/test_delete_reconcile.py App2/source/dist/AR-Session-Tracker.html
++          python tests/test_batch2_recovery.py App2/source/dist/AR-Session-Tracker.html recovery.json
++          python tests/test_batch2_boundaries.py site/index.html
+           python tests/run_c31_local.py
+       - name: Confirm artifact contains only the tested trial
+         run: |
+diff --git a/App2/source/src/core.js b/App2/source/src/core.js
+index 32c2e24..72f24ba 100644
+--- a/App2/source/src/core.js
++++ b/App2/source/src/core.js
+@@ -8,7 +8,7 @@
+      ws  = مساحة العمل (جاهزة لتعدد المستخدمين/المراكز مستقبلاً — حالياً "local")
+      p   = المحتوى: كائن عادي، أو نص مشفّر AES-256-GCM لو اتفعّلت كلمة السر
+    ===================================================================================== */
+-const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-delete-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
++const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch2-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
+   sig:"Designed & Developed by Ahmed Rabie",ip:"Intellectual Property © Ahmed Rabie"};
+ const WS="local";
+ 
+@@ -206,10 +206,22 @@ const Repo={
+     const recs=await DB.getAll("plans");this.activePlan.clear();
+     for(const r of recs.filter(x=>x.status==="active"&&!x.del)){try{this.activePlan.set(r.childId,{rec:r,plan:await Codec.dec(r.p)})}catch(e){}}
+   },
++  // Old merge copies may also be encrypted. Never send an unreadable copy.
++  async isQuarantined(record){
++    if(!record)return false;
++    const value=await Codec.dec(record.p);
++    return !!value?.conflictOf
++  },
++  async legacyConflictIds(){
++    const ids=new Set();
++    for(const r of await DB.getAll("sessions"))if(await this.isQuarantined(r))ids.add(r.id);
++    return ids
++  },
+   async loadStats(){
++    const conflicts=await this.legacyConflictIds();
+     const ym=U.today().slice(0,7),st=new Map();
+     await DB.tx(["sessions"],"readonly",S=>{const c=S.sessions.openCursor();c.onsuccess=()=>{const cur=c.result;if(!cur)return;const r=cur.value;
+-      if(!r.del){const o=st.get(r.childId)||{count:0,last:"",month:0};o.count++;if(r.date>o.last)o.last=r.date;if(r.date&&r.date.slice(0,7)===ym)o.month++;st.set(r.childId,o)}cur.continue()}});
++      if(!r.del&&!conflicts.has(r.id)){const o=st.get(r.childId)||{count:0,last:"",month:0};o.count++;if(r.date>o.last)o.last=r.date;if(r.date&&r.date.slice(0,7)===ym)o.month++;st.set(r.childId,o)}cur.continue()}});
+     this.stats=st;
+   },
+   async reload(){await this.loadChildren();await this.loadPlans();await this.loadStats();await Ident.loadAll()},
+@@ -230,44 +242,62 @@ const Repo={
+     c._del=0;c._rev=c.rev;this.children.set(c.id,c);return c;
+   },
+   async setDeleted(store,id,del,entity){
++    const route=store==="sessions"&&del&&APP.channel==="release"?(await DB.get("meta","sync"))?.v:null;
++    const scope=route?.enabled?await Sync.scopeOf(route.url):null;
+     const now=U.now();let out=null;
+-    await DB.tx([store,"audit","meta"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
++    await DB.tx([store,"audit","meta","sync"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
+       const rec=Object.assign({},cur,{del:del?1:0,rev:cur.rev+1,upd:now,delAt:del?now:null});
+       if(store==="sessions"&&APP.channel==="release"&&del){
+         const cfg=S.meta.get("sync");
+         cfg.onsuccess=()=>{
+-          if(cfg.result?.v?.enabled)rec.awaitDeleteAck=true;
+-          S[store].put(rec)
++          const v=cfg.result?.v;
++          if((v?.enabled?v.url:null)!==(route?.enabled?route.url:null)){
++            S[store].transaction.abort();return
++          }
++          const old=S.sync.get(id);
++          old.onsuccess=()=>{
++            const origin=old.result?.u||old.result?.q?.u||scope;
++            if(origin){rec.awaitDeleteAck=true;rec.deleteScope=origin}
++            S[store].put(rec)
++          }
+         }
+-      }else{delete rec.awaitDeleteAck;S[store].put(rec)}
++      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;S[store].put(rec)}
+       S.audit.add(this.audit(entity,id,del?"delete":"restore",rec.rev,null,null));out=rec}},"strict");
+     if(out){const back=await DB.get(store,id);if(!back||back.del!==out.del)throw new Error("VERIFY_FAILED")}
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});return !!out;
+   },
+   // Check the durable pairing, receipts and current trash records in the same
+   // write transaction as the purge. Never trust a rendered badge or stale cache.
+-  async purgeGate(ids,childId=null){
++  async purgeGate(ids,childId=null,plans=[],drafts=[]){
+     if(APP.channel!=="release")return {};
+     const cfg=(await DB.get("meta","sync"))?.v;
+     const url=cfg?.enabled?cfg.url:null;
+     const scope=url?await Sync.scopeOf(url):null;
+-    return {stores:["sessions","sync"],beforeWrite(S,write,abort){
++    const rows=await Promise.all(ids.map(id=>DB.get("sessions",id)));
++    const snapshots=new Map(rows.filter(Boolean).map(r=>[r.id,U.canon(r)]));
++    let confirmed;
++    if(url&&rows.length){
++      try{confirmed=await Sync.verifyDeletes(rows,cfg)}
++      catch(_){const e=Error("DELETE_NOT_CONFIRMED");e.code=e.message;throw e}
++    }
++    return {stores:["sessions","sync","plans","drafts"],beforeWrite(S,write,abort){
+       const stop=()=>abort("DELETE_NOT_CONFIRMED");
+       const m=S.meta.get("sync");
+       m.onsuccess=()=>{
+         const live=m.result?.v;
+-        if((live?.enabled?live.url:null)!==url)return stop();
++        if((live?.enabled?live.url:null)!==url||live?.token!==cfg?.token)return stop();
+         const checkRows=rows=>{
+           if(!rows.length)return write();
+           let remaining=rows.length;
+           for(const r of rows){
++            if(U.canon(r)!==snapshots.get(r.id))return stop();
+             const req=S.sync.get(r.id);
+             req.onsuccess=()=>{
+               const a=req.result;
+-              if(url||a||r.awaitDeleteAck){
++              if(url||a||r.awaitDeleteAck||r.deleteScope){
+                 const proof=a?.deleteAck;
+-                if(!r.del||!proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
+-                   proof.upd!==r.upd||proof.u!==a.u||(url&&proof.u!==scope))return stop();
++                if(!url||!r.del||!proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
++                   proof.digest!==confirmed.get(r.id)||proof.upd!==r.upd||proof.u!==a.u||(url&&proof.u!==scope))return stop();
+               }
+               if(!--remaining)write()
+             }
+@@ -278,7 +308,15 @@ const Repo={
+           q.onsuccess=()=>{
+             const expected=new Set(ids);
+             if(q.result.length!==expected.size||q.result.some(r=>!expected.has(r.id)))return stop();
+-            checkRows(q.result)
++            const p=S.plans.index("childId").getAll(IDBKeyRange.only(childId));
++            p.onsuccess=()=>{
++              if(U.canon(p.result)!==U.canon(plans))return stop();
++              const d=S.drafts.getAll();
++              d.onsuccess=()=>{
++                if(U.canon(d.result.filter(x=>x.childId===childId))!==U.canon(drafts))return stop();
++                checkRows(q.result)
++              }
++            }
+           }
+         }else{
+           const q=S.sessions.get(ids[0]);
+@@ -288,13 +326,20 @@ const Repo={
+     }}
+   },
+   /* لا نحذف جلسات طفل مرتبط ضمنيًا بدون تأكيد. */
++  async recordPending(entity,id,rev,e){
++    if(e.code==="DELETE_NOT_CONFIRMED"){
++      await DB.tx(["audit"],"readwrite",s=>s.audit.add(
++        this.audit(entity,id,"delete-pending",rev,null,null,"تعذر تأكيد الحذف النهائي")),"strict");
++    }
++    throw e
++  },
+   async purgeChild(id){
+     const c=await DB.get("children",id);if(!c||!c.del)throw new Error("NOT_IN_TRASH");
+-    await Backup.snapshot("قبل الحذف النهائي لطفل");
++    await Backup.verifiedSnapshot("قبل الحذف النهائي لطفل",await Backup.stateForRestore());
+     const plans=await DB.getAll("plans","childId",IDBKeyRange.only(id)),sess=await DB.getAll("sessions","childId",IDBKeyRange.only(id)),drafts=(await DB.getAll("drafts")).filter(d=>d.childId===id);
+-    await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
++    try{await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
+       adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")}],
+-      guard:{store:"children",id,check:cur=>cur&&cur.del?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id)},verify:false});
++      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
+     this.children.delete(id);this.activePlan.delete(id);this.stats.delete(id);return {plans:plans.length,sessions:sess.length}
+   },
+   /* حذف نهائي — من سلة المحذوفات فقط، وبعد نسخة أمان */
+@@ -302,11 +347,11 @@ const Repo={
+     if(store==="sessions"){
+       const row=await DB.get(store,id);
+       if(!row?.del)throw new Error("NOT_IN_TRASH");
+-      return Store.commit({
++      try{return await Store.commit({
+         deletes:[{store,key:id}],
+         adds:[{store:"audit",rec:this.audit(entity,id,"purge",row.rev,null,null,"حذف نهائي من سلة المحذوفات")}],
+         guard:{store,id,check:cur=>cur?.del&&cur.rev===row.rev&&cur.upd===row.upd?true:"MISSING",
+-          ...await this.purgeGate([id])}})
++          ...await this.purgeGate([id])}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
+     }
+     await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||!cur.del)return;S[store].delete(id);S.audit.add(this.audit(entity,id,"purge",cur.rev,null,null,"حذف نهائي من سلة المحذوفات"))}},"strict");
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});
+@@ -346,10 +391,10 @@ const Repo={
+     else if(childId)recs=await DB.getAll("sessions","childId",IDBKeyRange.only(childId));
+     else if(date||from||to)recs=await DB.getAll("sessions","date",IDBKeyRange.bound(date||from||"",date||to||"9999"));
+     else recs=await DB.getAll("sessions");
+-    const out=[];for(const r of recs){if(r.del&&!includeDeleted)continue;try{const s=await Codec.dec(r.p);s._del=r.del;s._rev=r.rev;s._upd=r.upd;out.push(s)}catch(e){console.warn("session decode",r.id)}}
++    const out=[];for(const r of recs){if(r.del&&!includeDeleted)continue;try{const s=await Codec.dec(r.p);if(s.conflictOf)continue;s._del=r.del;s._rev=r.rev;s._upd=r.upd;out.push(s)}catch(e){console.warn("session decode",r.id)}}
+     return out.sort((a,b)=>(b.date+(b.time||"")).localeCompare(a.date+(a.time||""))||String(b.createdAt).localeCompare(a.createdAt));
+   },
+-  async session(id){const r=await DB.get("sessions",id);if(!r)return null;const s=await Codec.dec(r.p);s._del=r.del;s._rev=r.rev;s._upd=r.upd;return s},
++  async session(id){const r=await DB.get("sessions",id);if(!r)return null;const s=await Codec.dec(r.p);if(s.conflictOf)return null;s._del=r.del;s._rev=r.rev;s._upd=r.upd;return s},
+   /* حفظ جلسة: جديدة = سجل جديد دائماً (لا يُكتب فوق جلسة أخرى)، تعديل = يتحقق من rev (يكشف تعارض تبويبين).
+      نفس النموذج لو اتحفظ مرتين (نفس nonce) = نجاح بدون تكرار. المسودة بتتمسح في نفس المعاملة. */
+   async saveSession(s,{isNew,expectRev=null,draftKey,note,forceRev}={}){
+@@ -733,10 +778,10 @@ const Backup={
+     data.meta=[{key:"settings",v:Meta.get("settings",{})}];if(Library.all().length)data.meta.push({key:Library.KEY,v:{v:1,items:Library.all()}});
+     const counts={};DATA_STORES.forEach(n=>counts[n]=(data[n]||[]).length);return {data,counts}},
+   async snapshot(reason){
+-    try{const {data,counts}=await this.dump(),now=U.now(),id="snap-"+now.replace(/[:.]/g,"-");
++    try{const {data,counts}=await this.dump(),now=U.now(),id="snap-"+now.replace(/[:.]/g,"-")+"-"+U.uuid();
+       const body={format:"ar.session-tracker.snapshot",formatVersion:1,app:{name:APP.name,version:APP.version,channel:APP.channel},createdAt:now,reason,counts,data};
+       const bytes=JSON.stringify(body).length;
+-      await Store.commit({puts:[{store:"snapshots",rec:{id,ws:WS,at:now,reason,counts,bytes,p:body}}],verify:false});
++      await Store.commit({puts:[{store:"snapshots",rec:{id,ws:WS,at:now,reason,counts,bytes,p:body}}],verify:true});
+       const all=(await DB.getAll("snapshots")).sort((a,b)=>String(b.at).localeCompare(a.at));
+       if(all.length>this.KEEP)await Store.commit({deletes:all.slice(this.KEEP).map(s=>({store:"snapshots",key:s.id})),verify:false});
+       await Meta.set("backup",Object.assign({},Meta.get("backup",{}),{lastSnapshotAt:now,changesSinceSnapshot:0}));
+@@ -771,6 +816,9 @@ const Backup={
+   async channelOf(body,opt){
+     if(opt&&opt.internal)return APP.channel;
+     const lab=body.app&&body.app.channel,ig=body.integrity||{},nonReal=body.format===this.FMT_TRIAL;
++    // External channel-labelled backups since 1.4.1 must have their original binding.
++    // Legacy unlabeled files keep the existing compatibility rules below.
++    if((lab||nonReal||body.app?.version)&&!this.older(body.app?.version||"1.4.1","1.4.1")&&(!ig.bind||!ig.hash))return "tampered";
+     if(lab){if(ig.bind&&ig.hash&&ig.bind!==await this.bind(lab,ig.hash))return "tampered";if(nonReal&&lab==="release")return "tampered";return String(lab)}
+     if(ig.bind&&ig.hash){for(const c of new Set(["release","trial",APP.channel]))if(ig.bind===await this.bind(c,ig.hash))return nonReal&&c==="release"?"tampered":c;return "tampered"}
+     if(nonReal)return "trial";
+@@ -852,50 +900,193 @@ const Backup={
+     const probs=this.checkStructure(body.data);
+     if(probs.length){const e=new Error(this.TRUST.badstructure+"\n• "+probs.slice(0,8).join("\n• ")+(probs.length>8?"\n… و"+(probs.length-8)+" غيرهم":""));e.code="UNTRUSTED";e.status="badstructure";throw e}
+     const data=JSON.parse(JSON.stringify(body.data||{}));
+-    const needs=["children","plans","sessions"].some(n=>(data[n]||[]).some(r=>Codec.isEnc(r.p)));
++    const sample=["children","plans","sessions"].flatMap(n=>(data[n]||[]).map(r=>r.p))
++      .concat((data.audit||[]).flatMap(a=>[a.p?.before,a.p?.after])).find(v=>Codec.isEnc(v));
++    const needs=!!sample;
+     if(needs){const same=body.crypto&&Codec.enabled&&body.crypto.salt===Codec.salt;let pass=Codec.pass;
+       if(!same){pass=null;for(let i=0;i<3&&pass===null;i++){const p=await askPassword("النسخة مشفّرة. اكتب كلمة السر اللي اتعملت بيها النسخة.",i>0);if(p===null)throw new Error("CANCEL");
+-        try{const sample=["children","plans","sessions"].flatMap(n=>data[n]||[]).find(r=>Codec.isEnc(r.p));await Codec.decWith(sample.p,p);pass=p}catch(e){}}
++        try{await Codec.decWith(sample,p);pass=p}catch(e){}}
+         if(pass===null)throw new Error("كلمة السر غير صحيحة.")}
+-      if(!same)await this.recode(data,pass)}
++      await this.recode(data,pass)}
+     else if(Codec.enabled)await this.recode(data,null);
+     return data},
+-  /* استعادة: دمج (الافتراضي — لا يحذف أي شيء، والأحدث يكسب) أو استبدال كامل (تسبقه نسخة أمان) */
+-  async restore(body,mode,askPassword,pre,opt){
+-    const data=pre||await this.validate(body,askPassword,opt);
+-    const safety=await this.snapshot(mode==="replace"?"قبل الاستعادة (استبدال)":"قبل الاستعادة (دمج)");
+-    const sum={added:0,updated:0,kept:0,conflicts:0,mode};
+-    if(mode==="replace"){
+-      await DB.tx(DATA_STORES.concat("meta"),"readwrite",(S,t)=>{const m=S.meta.get("crypto");m.onsuccess=()=>{if(Sec.epochOf(m.result)!==Codec.epoch){t.abort();return}
+-        DATA_STORES.forEach(n=>{S[n].clear();(data[n]||[]).forEach(r=>S[n].put(r))})}},"strict");
+-      for(const n of DATA_STORES)sum.added+=(data[n]||[]).length;
+-      /* (1.4.1) الاستبدال كمان: الجلسات اللي جت من الملف بنفتكر بصمتها، علشان رد الشيت «نفس رقم المراجعة» عليها ما يتحسبش اختلاف (عيب 4) */
+-      const recv=Object.assign({},Meta.get("syncRecv",{}));for(const r of data.sessions||[])recv[r.id]={rev:r.rev,h:await U.sha256(U.canon(r.p))};await Meta.set("syncRecv",recv);
+-      /* (C3) جلسة رجعت لنسخة أقدم أو لنسخة تانية بنفس الرقم: إيصالها القديم ما يتحسبش «وصلت» (بتتبعت تاني والشيت يحكم) */
+-      if(typeof Sync!=="undefined"&&Sync.dropStale)sum.syncReset=await Sync.dropStale(data.sessions||[]);
+-    }else{
+-      const cur={};for(const n of ["children","plans","sessions"]){cur[n]=new Map((await DB.getAll(n)).map(r=>[r.id,r]))}
+-      const auditUids=new Set((await DB.getAll("audit")).map(r=>r.uid).filter(Boolean));
+-      const puts=[];
+-      for(const n of ["children","plans","sessions"])for(const r of data[n]||[]){const c=cur[n].get(r.id);
+-        if(!c){puts.push([n,r]);sum.added++;continue}
+-        if(r.rev>c.rev||(r.rev===c.rev&&String(r.upd)>String(c.upd)&&n!=="sessions")){puts.push([n,r]);sum.updated++;continue}
+-        if(n==="sessions"&&r.rev===c.rev&&U.canon(r)!==U.canon(c)&&!Codec.isEnc(r.p)&&!Codec.isEnc(c.p)&&U.canon(r.p)!==U.canon(c.p)){
+-          const copy=Object.assign({},r,{id:r.id+"~"+Date.now().toString(36)});if(copy.p&&typeof copy.p==="object")copy.p=Object.assign({},copy.p,{id:copy.id,conflictOf:r.id});puts.push([n,copy]);sum.conflicts++;continue}
+-        sum.kept++}
+-      const audits=(data.audit||[]).filter(a=>!a.uid||!auditUids.has(a.uid)).map(a=>{const x=Object.assign({},a);delete x.id;return x});
+-      await DB.tx(DATA_STORES.concat("meta"),"readwrite",(S,t)=>{const m=S.meta.get("crypto");m.onsuccess=()=>{if(Sec.epochOf(m.result)!==Codec.epoch){t.abort();return}
+-        puts.forEach(([n,r])=>S[n].put(r));audits.forEach(a=>S.audit.add(a))}},"strict");
+-      /* (1.4.0) جلسات وصلت من جهاز تاني بالدمج: نفتكر بصمتها، علشان رد الشيت «نفس رقم المراجعة» عليها ما يتحسبش اختلاف */
+-      const recv=Object.assign({},Meta.get("syncRecv",{}));for(const [n,r] of puts)if(n==="sessions")recv[r.id]={rev:r.rev,h:await U.sha256(U.canon(r.p))};await Meta.set("syncRecv",recv);
++  // Quarantined values stay outside all live domain stores. Using audit.after
++  // also keeps the existing backup/password migration path intact.
++  async quarantine(){
++    const list=[];
++    for(const a of await DB.getAll("audit")){
++      if(a.entity!=="quarantine"||a.action!=="hold")continue;
++      const value=await Codec.dec(a.p.after);
++      list.push({id:a.uid,store:value.store,record:value.record})
++    }
++    return list
++  },
++  fail(code,text){return Object.assign(new Error(text),{code})},
++  previewError(){return this.fail("PREVIEW_STALE","البيانات أو الربط أو النسخة اتغيرت. افتح المعاينة من جديد.")},
++  readSet(S,done){
++    const rows={},meta=["sync","crypto","syncRecv","settings",Library.KEY];
++    let remaining=DATA_STORES.length+1+meta.length;
++    const take=(name,req)=>{req.onsuccess=()=>{rows[name]=req.result;if(!--remaining)done(rows)}};
++    for(const k of [...DATA_STORES,"sync"])take(k,S[k].getAll());
++    for(const k of meta)take("meta:"+k,S.meta.get(k))
++  },
++  async stateForRestore(){
++    let rows;
++    await DB.tx([...DATA_STORES,"sync","meta"],"readonly",S=>this.readSet(S,x=>{rows=x}));
++    if(Sec.epochOf(rows["meta:crypto"])!==Codec.epoch)throw this.previewError();
++    return rows
++  },
++  async verifiedSnapshot(reason,state){
++    try{
++      const id=await this.snapshot(reason);
++      if(!id)throw Error();
++      const rec=await DB.get("snapshots",id);
++      if(!rec||rec.id!==id||rec.reason!==reason||rec.p?.reason!==reason||
++          DATA_STORES.some(k=>U.canon(rec.p.data[k])!==U.canon(state[k])))throw Error();
++      const meta=rec.p.data.meta||[];
++      if(U.canon(meta.find(m=>m.key==="settings")?.v)!==U.canon(state["meta:settings"]?.v||{})||
++          U.canon(meta.find(m=>m.key===Library.KEY)?.v?.items||[])!==U.canon(state["meta:"+Library.KEY]?.v?.items||[]))throw Error();
++      return rec
++    }catch(_){throw this.fail("SNAPSHOT_FAILED","تعذّر حفظ لقطة الأمان أو التحقق منها. العملية توقفت. صدّر نسخة خارجية وافحصها، أو وفّر مساحة وأعد المحاولة.")}
++  },
++  async wipe(){
++    await this.verifiedSnapshot("قبل المسح",await this.stateForRestore());
++    throw this.fail("WIPE_REQUIRES_EXTERNAL","المسح الكامل موقوف لأن المسح يزيل اللقطات المحلية أيضًا. صدّر نسخة وافحص استعادتها على جهاز معزول.")
++  },
++  // Single-use capability. A caller cannot swap the file, operation or prevalidated
++  // rows after user review. Keep decrypted data out of the public preview object.
++  tickets:new WeakMap(),
++  async preview(body,mode="merge",askPassword,source="نسخة",opt={}){
++    if(!["replace","merge"].includes(mode))throw this.previewError();
++    const file=await U.sha256(U.canon(body));
++    const epoch=Codec.epoch;
++    const data=await this.validate(body,askPassword,opt);
++    if(file!==await U.sha256(U.canon(body)))throw this.previewError();
++    const state=await this.stateForRestore(),replace=mode==="replace";
++    if(epoch!==Codec.epoch)throw this.previewError();
++    const expected=U.canon(state),link=state["meta:sync"]?.v;
++    const ack=new Map(state.sync.map(x=>[x.id,x]));
++    const scope=link?.enabled?await Sync.scopeOf(link.url):null;
++    const removed=[],conflicts=[],puts=[],holds=[],seen=new Set(state.audit.map(a=>a.uid));
++    const sum={mode,added:0,updated:0,kept:0,conflicts:0};
++    const plain=async row=>({...row,p:await Codec.dec(row.p)});
++    const hold=async(store,record)=>{
++      const id="hold-"+await U.sha256(U.canon([store,record]));
++      conflicts.push({store,id:record.id});
++      if(seen.has(id))return;
++      const after=await Codec.enc({store,record});
++      const audit=Repo.audit("quarantine",record.id,"hold",record.rev,null,after);
++      audit.uid=id;holds.push(audit);seen.add(id);sum.conflicts++
++    };
++    const watch=r=>{
++      const a=ack.get(r.id);
++      const state=scope?Sync.stateOf.call({norm:Sync.norm,DELIVERED:Sync.DELIVERED,MAXMISS:Sync.MAXMISS,acks:ack,scope},r.id,r.rev)
++        :a||r.deleteScope||r.awaitDeleteAck?"other-destination":"local";
++      removed.push({id:r.id,date:r.date,state,protected:!!(link?.enabled||a||r.deleteScope||r.awaitDeleteAck)})
++    };
++    const ambiguous=new Set();
++    for(const k of ["children","plans","sessions"]){
++      const local=new Map(state[k].map(r=>[r.id,r])),included=new Set();
++      const active=new Map();
++      if(!replace&&k==="plans")for(const r of state.plans)if(!r.del&&r.status==="active")active.set(r.childId,r.id);
++      for(const r of data[k]||[]){
++        const inc=await plain(r),old=local.get(r.id);
++        if(k==="sessions"&&inc.p?.conflictOf){
++          if(!replace&&old&&U.canon(await plain(old))===U.canon(inc)){sum.kept++;continue}
++          await hold(k,inc);continue
++        }
++        if(replace&&k==="sessions"&&!old&&ack.has(r.id))watch(r)
++        const activePlan=k==="plans"&&!r.del&&r.status==="active";
++        if(activePlan&&active.has(r.childId)&&active.get(r.childId)!==r.id){
++          if(replace)throw this.fail("AMBIGUOUS_PLAN","فيه خطتين نشطتين لنفس الطفل. راجع الملف.");
++          ambiguous.add(r.childId);await hold(k,inc);continue
++        }
++        const same=old&&U.canon(await plain(old))===U.canon(inc);
++        if(!replace&&(old&&!same||!old&&k!=="children"&&ambiguous.has(r.childId)||!old&&k==="sessions"&&ack.has(r.id))){
++          if(k==="children")ambiguous.add(r.id);
++          if(k==="plans")ambiguous.add(r.childId);
++          await hold(k,inc);continue
++        }
++        if(activePlan)active.set(r.childId,r.id);
++        included.add(r.id);
++        if(same){sum.kept++;if(replace)puts.push([k,old]);continue}
++        if(old){
++          if(k==="sessions")watch(old);
++          await hold(k,await plain(old));
++          sum.updated++
++        }else sum.added++;
++        puts.push([k,r])
++      }
++      if(replace)for(const r of state[k])if(!included.has(r.id)){
++        if(k==="sessions")watch(r);
++        const old=await plain(r);
++        if(k==="sessions"&&old.p?.conflictOf)await hold(k,old)
++      }
++    }
++    for(const a of data.audit||[]){
++      if(a.entity==="quarantine"){
++        const {store,record}=await Codec.dec(a.p.after);
++        if(!["children","plans","sessions"].includes(store)||!record?.id)throw this.previewError();
++        await hold(store,record);continue
++      }
++      if(typeof a.uid==="string"&&a.uid.startsWith("hold-"))throw this.previewError();
++      if(a.uid&&seen.has(a.uid))continue;
++      const copy={...a};delete copy.id;
++      if(!copy.uid)copy.uid="legacy-"+await U.sha256(U.canon({...a,p:{...a.p,before:await Codec.dec(a.p?.before),after:await Codec.dec(a.p?.after)}}));
++      if(!seen.has(copy.uid)){holds.push(copy);seen.add(copy.uid)}
++    }
++    const recv={...state["meta:syncRecv"]?.v};
++    const originalRows=new Set(state.sessions);
++    for(const [k,r] of puts)if(k==="sessions"&&!originalRows.has(r)&&!ack.has(r.id))recv[r.id]={rev:r.rev,h:await U.sha256(U.canon(r.p))};
++    const lib=data.meta?.find(m=>m.key===Library.KEY&&Array.isArray(m.v?.items))?.v?.items;
++    const library=lib&&(replace?lib:Library.merge(state["meta:"+Library.KEY]?.v?.items||[],lib));
++    const digest=await U.sha256(U.canon({file,mode,source,expected}));
++    const preview=Object.freeze({source,mode,digest,removed,conflicts:conflicts.length,
++      blocked:removed.some(x=>x.protected),added:sum.added,updated:sum.updated});
++    this.tickets.set(preview,{expected,state,file,mode,puts,holds,recv,library,sum});
++    return preview
++  },
++  async restore(body,mode,askPassword,pre,opt={}){
++    const preview=opt?.preview, ticket=this.tickets.get(preview);
++    if(!ticket)throw this.fail("PREVIEW_REQUIRED","اعرض معاينة الاستعادة أولًا.");
++    this.tickets.delete(preview);
++    const {expected,state,file,puts,holds,recv,library,sum}=ticket;
++    if(ticket.mode!==mode||file!==await U.sha256(U.canon(body))||expected!==U.canon(await this.stateForRestore()))throw this.previewError();
++    if(preview.blocked)throw this.fail("LINKED_REMOVAL","تغيير جلسات مرتبطة قد يترك صفوفًا نشطة عند المشرف. اختَر الدمج المحجور.");
++    const safety=await this.verifiedSnapshot("قبل الاستعادة "+mode,state);
++    let failure;
++    try{
++      await DB.tx([...DATA_STORES,"meta","sync","snapshots"],"readwrite",(S,t)=>{
++        this.readSet(S,now=>{
++          if(U.canon(now)!==expected){failure=this.previewError();t.abort();return}
++          const q=S.snapshots.get(safety.id);
++          q.onsuccess=()=>{
++            if(U.canon(q.result)!==U.canon(safety)){failure=this.fail("SNAPSHOT_FAILED","لقطة الأمان اتغيرت.");t.abort();return}
++            if(mode==="replace")for(const k of ["children","plans","sessions"])S[k].clear();
++            for(const [k,r] of puts)S[k].put(r);
++            for(const a of holds)S.audit.add(a);
++            S.meta.put({key:"syncRecv",v:recv});
++            if(library)S.meta.put({key:Library.KEY,v:{v:1,items:library}})
++          }
++        })
++      },"strict")
++    }catch(e){throw failure||e}
++    sum.safety=safety.id;Store.changes++;
++    try{
++      Meta.cache.syncRecv=recv;
++      if(library)Library.cacheSet(library);
++      await Repo.reload();
++      Bus.emit({type:"changed",stores:DATA_STORES});
++      return sum
++    }catch(e){
++      throw Object.assign(this.fail("RELOAD_FAILED","اتحفظت البيانات لكن تحديث الفهارس فشل. أعد فتح التطبيق ولا تكرر الاستعادة."),{committed:true,safety:safety.id})
+     }
+-    for(const n of ["children","plans","sessions"])for(const r of data[n]||[]){const b=await DB.get(n,r.id);if(!b)throw new Error("VERIFY_FAILED: "+n+" "+r.id)}
+-    /* (1.4.0) مكتبة المركز: الاستبدال بياخد مكتبة النسخة، والدمج بيدمج بالمعرّف. نسخة مفيهاش مكتبة ما بتمسحش مكتبة الجهاز */
+-    const lib=(data.meta||[]).find(m=>m&&m.key===Library.KEY&&m.v&&Array.isArray(m.v.items));
+-    if(lib){await Library.put(mode==="replace"?lib.v.items:Library.merge(Library.all(),lib.v.items));sum.library=lib.v.items.length}else sum.library=null;
+-    await Repo.reload();Store.changes++;Bus.emit({type:"changed",stores:DATA_STORES});
+-    sum.safety=safety;return sum},
+-  async restoreSnapshot(id,mode,ask){const s=await DB.get("snapshots",id);if(!s)throw new Error("النسخة مش موجودة.");return this.restore(s.p,mode,ask,null,{internal:true})}
++  },
++  async restoreSnapshot(id,mode,ask,preview){
++    const s=await DB.get("snapshots",id);if(!s)throw new Error("النسخة مش موجودة.");
++    return this.restore(s.p,mode,ask,null,{preview})
++  }
++
+ };
+ 
+ /* ------------------------------------------------------------------ (1.4.0) مكتبة التمارين
+diff --git a/App2/source/src/sync.js b/App2/source/src/sync.js
+index 5e02473..4ad2c97 100644
+--- a/App2/source/src/sync.js
++++ b/App2/source/src/sync.js
+@@ -53,6 +53,42 @@ const Sync={
+     return {url:String(o.u),token:String(o.t),centerId:String(o.c&&o.c.id||""),centerName:String(o.c&&o.c.n||""),specialist:String(o.s||"").slice(0,80),sheet:String(o.sh||"").slice(0,120),owner:String(o.o||"").slice(0,120),pairingId:String(o.p||"").slice(0,20),code:"AR1."+m[1]};
+   },
+   async scopeOf(url){return "u"+(await U.sha256(String(url||""))).slice(0,12)},
++  async currentPair(cfg){
++    const live=(await DB.get("meta","sync"))?.v;
++    if(!cfg?.enabled||!live?.enabled||live.url!==cfg.url||live.token!==cfg.token||
++       (live.centerId||"")!==(cfg.centerId||"")||this.scope!==await this.scopeOf(cfg.url))
++      throw Error("اتغير الربط. اقفل التبويبات القديمة وافتح التطبيق من جديد.");
++  },
++  async deleteHash(r){
++    return U.sha256(U.canon({id:r.id,rev:r.rev,upd:r.upd,del:1,childId:r.childId,p:await Codec.dec(r.p)}))
++  },
++  // Only fresh readback authorizes purge. Never silently forward a tombstone
++  // to a replacement sheet. No sheet credentials are persisted with a session.
++  async verifyDeletes(rows,cfg){
++    if(!rows.length)return new Map();
++    await this.currentPair(cfg);
++    const scope=await this.scopeOf(cfg.url);
++    const expected=new Map();
++    for(const r of rows){
++      if(!r.del||r.deleteScope&&r.deleteScope!==scope)throw Error("destination");
++      expected.set(r.id,await this.deleteHash(r))
++    }
++    for(let i=0;i<rows.length;i+=this.VERIFY){
++      const part=rows.slice(i,i+this.VERIFY);
++      const query=part.map(r=>({id:r.id,rev:r.rev,upd:r.upd}));
++      const body=await this.body("ping",[],query);
++      await this.currentPair(cfg);
++      if(body.token!==cfg.token)throw Error("pair");
++      const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
++      if(!reply.ok||!Array.isArray(reply.checks))throw Error("unverified");
++      for(const r of part){
++        const found=reply.checks.filter(c=>c.id===r.id), c=found[0];
++        if(found.length!==1||c.have!==r.rev||c.match!==true||c.stored?.deleted!==true||c.stored.rev!==r.rev||
++           c.stored.deleteDigest!==expected.get(r.id))throw Error("not deleted")
++      }
++    }
++    return expected;
++  },
+   async pair(info){
+     if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
+     const prev=this.cfg(),c={enabled:true,url:info.url,token:info.token,centerId:info.centerId,centerName:info.centerName,specialist:info.specialist,sheet:info.sheet,owner:info.owner,pairingId:info.pairingId,
+@@ -90,6 +126,7 @@ const Sync={
+   async dirty(all){
+     const revs=new Map();
+     await DB.tx(["sessions"],"readonly",S=>{const c=S.sessions.index("rev").openKeyCursor();c.onsuccess=()=>{const cur=c.result;if(!cur)return;revs.set(cur.primaryKey,cur.key);cur.continue()}});
++    for(const id of await Repo.legacyConflictIds())revs.delete(id);
+     this.revs=revs;this.revsLoaded=true; /* (C3.1) نفس الأرقام اللي الشاشات بتحسب منها */
+     await this.loadAcks();const out=[],iss={rejected:0,unconfirmed:0};
+     /* (C3) جلسة اتعلّمت «محتاج تأكيد» وقت ما الشيت ما كانش بيحكم: بتتبعت تاني مرة واحدة أول ما الشيت يبقى بيحكم (api ≥ 2) */
+@@ -133,7 +170,7 @@ const Sync={
+      بيتبعت دايماً (الشيت القديم بيتجاهله) — علشان أول ping بعد تحديث الشيت يفحص على طول من غير ما يستنى الدورة اللي بعدها. */
+   async verifyList(){
+     const c=[...this.acks.values()].filter(a=>a&&a.u===this.scope&&a.rev!=null&&!(a.q&&a.q.u===this.scope&&a.q.rev>=a.rev)&&!(a.t&&a.t.rev>a.rev)).sort((x,y)=>String(x.vt||"").localeCompare(String(y.vt||""))).slice(0,this.VERIFY*2);
+-    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r)continue;const s=this.stateOf(a.id,r.rev);
++    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
+       if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||""})}
+     return out.length?out:null},
+   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
+@@ -181,7 +218,7 @@ const Sync={
+       next:String(s.next||"").slice(0,1000),flag:!!s.flag,legacy:!!(s.source&&s.source.type==="ar-assessment-legacy"),createdAt:s.createdAt||"",updatedAt:s._upd||s.updatedAt||"",appVersion:APP.version};
+   },
+   async stats(){let persisted=null;try{persisted=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null}catch(e){}
+-    return {pending:this.pending,sessionsToday:await DB.count("sessions","date",IDBKeyRange.only(U.today())),lastExternalAt:(Meta.get("backup",{})||{}).lastExternalAt||"",children:Repo.childList().length,standalone:UI.isStandalone(),persisted}},
++    return {pending:this.pending,sessionsToday:(await Repo.sessions({date:U.today()})).length,lastExternalAt:(Meta.get("backup",{})||{}).lastExternalAt||"",children:Repo.childList().length,standalone:UI.isStandalone(),persisted}},
+   async body(kind,sessions,verify){const cfg=this.cfg(),st=Meta.settings();
+     const b={format:this.FORMAT,v:this.V,kind,token:cfg.token,app:{name:APP.name,version:APP.version,build:APP.build},
+       device:{id:Meta.get("device",""),specialist:st.specialist||cfg.specialist||"",centerId:cfg.centerId||"",centerName:cfg.centerName||""},sentAt:U.now(),stats:await this.stats(),sessions};
+@@ -212,7 +249,10 @@ const Sync={
+         const ids=await this.dirty(manual);this.pending=this.pendingN;this.emit();
+         const todo=ids.filter(id=>!this.bad.has(id)&&!skip.has(id)).sort((a,b)=>tAt(a)-tAt(b)); /* جلسة اتعذّر تجهيزها (نادر جداً) ما توقفش الباقي */
+         if(!todo.length){if(manual||Date.now()-this.lastPing>this.HEARTBEAT)await this.send("ping",[],await this.verifyList());break}
+-        const ps=[];for(const id of todo.slice(0,this.BATCH)){try{const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
++        const ps=[];for(const id of todo.slice(0,this.BATCH)){try{
++          const row=await DB.get("sessions",id);
++          if(row?.del&&row.deleteScope&&row.deleteScope!==this.scope){skip.add(id);continue}
++          const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
+         if(!ps.length)continue;
+         await this.send("sessions",ps);
+         ps.forEach(p=>{if(!this.acked(p.id,p.rev))skip.add(p.id)});
+@@ -231,31 +271,48 @@ const Sync={
+   async send(kind,sessions,verify){
+     if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
+     const cfg=this.cfg();
++    await this.currentPair(cfg);
+     const requestScope=sessions.some(p=>p.del)?await this.scopeOf(cfg.url):null;
+     this.setSt({lastTryAt:U.now()});
+     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
+     const pre=new Map(),oldT=new Map();
+     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
++        if(p.del){
++          if(!r?.del||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope&&r.deleteScope!==requestScope)
++            throw Error("الحذف معلّق. أعد ربط الشيت الأصلي وجرّب تاني.");
++          p.deleteDigest=await this.deleteHash(r)
++        }
+         pre.set(p.id,{h,upd:r&&r.upd||"",tried:!!(o.t&&o.t.rev===p.rev&&h&&o.t.h===h)});oldT.set(p.id,o.t||null);o.t={rev:p.rev,h,at:U.now()};recs.push(o)}
+       await this.record(recs)}
+-    let j;try{j=await this.transport.post(cfg.url,await this.body(kind,sessions,verify),this.TIMEOUT)}
++    let j;try{
++      const body=await this.body(kind,sessions,verify);
++      await this.currentPair(cfg);
++      if(body.token!==cfg.token)throw Error("الربط اتغير");
++      j=await this.transport.post(cfg.url,body,this.TIMEOUT);
++      await this.currentPair(cfg)
++    }
+     catch(e){/* الطلب ما وصلش للشيت أكيد (الجهاز أوفلاين، أو الشيت رفض الطلب كله قبل ما يسجل) = مش «محاولة سابقة يمكن تكون وصلت».
+                 غير كده (انقطاع بعد الإرسال أو تأخير) الطلب ممكن يكون اتسجل، فبنفتكره علشان رد «نفس رقم المراجعة» بعدين ما يتحسبش تعارض */
+       const never=(typeof navigator!=="undefined"&&navigator.onLine===false)||e.kind==="auth"||e.kind==="busy"||(e.kind==="server"&&e.code&&e.code!=="SERVER"&&e.code!=="HTTP");
+       if(never&&sessions.length)await this.record(sessions.map(p=>{const o=Object.assign({},this.acks.get(p.id)||{id:p.id}),ot=oldT.get(p.id);if(ot)o.t=ot;else delete o.t;return o}));
+       throw e}
+-    this.lastPing=Date.now();
++    if(kind==="ping")this.lastPing=Date.now();
+     const u=this.scope,now=U.now(),got=new Map(),api=+(j.sync&&j.sync.api)||1;(j.acks||[]).forEach(a=>{if(a&&a.id!=null&&!got.has(String(a.id)))got.set(String(a.id),a)});
+     const out=[],rej=[];let ok=0;
+     for(const p of sessions){const a=got.get(String(p.id)),rev=p.rev,pp0=pre.get(p.id)||{},o=Object.assign({},this.acks.get(p.id)||{id:p.id});
+       /* (C3 مراجعة) «الرد ضاع» بس لو المحاولة السابقة للنسخة دي ما اتسجلهاش أي نتيجة (مش إعادة إرسال لرابط جديد بعد ما وصلت) */
+       const pp=Object.assign({},pp0,{tried:!!pp0.tried&&!(o.rev!=null&&o.rev>=rev)});
+       const acceptedDelete=!!(p.del&&a&&a.rev===rev&&requestScope===u&&pp.upd===p.updatedAt&&
+-        (a.status==="inserted"||a.status==="updated")&&a.match!==false);
++        (a.status==="inserted"||a.status==="updated"||
++           (a.status==="same"&&a.match===true&&a.stored?.deleted===true&&a.stored.rev===rev&&
++             !!p.deleteDigest&&a.stored.deleteDigest===p.deleteDigest))&&a.match!==false);
+       if(p.del&&a&&!acceptedDelete&&
+           (a.status==="inserted"||a.status==="updated"||(a.status==="same"&&a.match!==false))){
+         // The current server cannot prove a tombstone from a same-second timestamp.
+         o.q={rev,st:"unverified",why:"deletion",u,at:now,api}
++      }else if(acceptedDelete){
++        Object.assign(o,{rev,u,at:now,st:a.status,h:pp.h,pu:pp.upd,vt:now,how:"sent"});
++        delete o.div;delete o.srv;delete o.sv;delete o.q;ok++
+       }else if(!a){/* الشيت ما ردّش على الجلسة دي (مثلاً معرّفها اتقص) */const q=o.q&&o.q.u===u&&o.q.rev===rev&&o.q.st==="noack"?o.q:null;o.q={rev,st:"noack",miss:(q?q.miss:0)+1,u,at:now}}
+       else{const st=a.status;
+         if(st==="inserted"||st==="updated"){Object.assign(o,{rev,u,at:now,st,h:pp.h,pu:pp.upd,vt:now,how:pp.tried?"retry":"sent"});delete o.div;delete o.srv;delete o.sv;delete o.q;ok++}
+@@ -269,7 +326,7 @@ const Sync={
+       // Only a write receipt for this exact tombstone proves acceptance.
+       // "same" on the existing server compares timestamps rounded to seconds.
+       if(acceptedDelete){
+-        o.deleteAck={u,rev,upd:pp.upd}
++        o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest}
+       }else if(!p.del||o.div||o.q)delete o.deleteAck;
+       out.push(o)}
+     await this.record(out);
+@@ -299,6 +356,7 @@ const Sync={
+   async loadRevs(){const m=new Map(),w=new Map();
+     await DB.tx(["sessions"],"readonly",S=>{const c=S.sessions.index("rev").openKeyCursor();c.onsuccess=()=>{const cur=c.result;if(!cur)return;m.set(cur.primaryKey,cur.key);cur.continue()};
+       const d=S.sessions.index("child_date").openKeyCursor();d.onsuccess=()=>{const cur=d.result;if(!cur)return;w.set(cur.primaryKey,cur.key);cur.continue()}});
++    for(const id of await Repo.legacyConflictIds()){m.delete(id);w.delete(id)}
+     this.revs=m;this.where=w;this.revsLoaded=true;return m},
+   tally(){const c={delivered:0,diverged:0,unconfirmed:0,rejected:0,pending:0,total:0,ids:{diverged:[],unconfirmed:[],rejected:[]}};
+     this.revs.forEach((rev,id)=>{const s=this.stateOf(id,rev);c[s]++;c.total++;if(c.ids[s])c.ids[s].push(id)});return c},
+@@ -314,7 +372,22 @@ const Sync={
+     if(st.errKind)return Object.assign(o,{k:"err"});
+     return Object.assign(o,{k:"ok"})},                                   /* كل جلسة على الجهاز وصلت، وآخر اتصال نجح */
+   allDelivered(){return this.state().k==="ok"},
+-  healthy(){if(!this.on()||!this.revsLoaded||this.st().errKind)return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
++  pendingExpired(){
++    // Pending is harmless for a short write. Age each revision independently.
++    const now=Date.now(),pending=new Map();
++    let wait=Infinity;
++    for(const [id,rev] of this.revs){
++      if(this.stateOf(id,rev)!=="pending")continue;
++      const prev=this.pendingAge?.get(id),since=prev?.rev===rev?prev.since:now;
++      pending.set(id,{rev,since});
++      wait=Math.min(wait,this.HEARTBEAT-(now-since))
++    }
++    this.pendingAge=pending;
++    clearTimeout(this.ageTimer);
++    if(wait>0&&Number.isFinite(wait))this.ageTimer=setTimeout(()=>this.emit(),wait+10);
++    return wait<=0
++  },
++  healthy(){if(!this.on()||!this.revsLoaded||this.st().errKind||this.pendingExpired())return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
+   cnt(n){return n+" "+(n===1?"جلسة":"جلسات")},
+   issueText(c){const p=[];if(c.diverged)p.push("عليها نسخة تانية في الشيت: "+c.diverged);if(c.unconfirmed)p.push("الشيت ما أكدش استلامها: "+c.unconfirmed);
+     if(c.rejected)p.push("الشيت رفضها: "+c.rejected);return p.join(" · ")},
+diff --git a/App2/source/src/ui2.js b/App2/source/src/ui2.js
+index 90203ce..6018fa7 100644
+--- a/App2/source/src/ui2.js
++++ b/App2/source/src/ui2.js
+@@ -187,12 +187,18 @@ Views._impReview=(v,st)=>{const {res,rows}=st,src=res.source||{};
+ 
+ /* ---------------- النسخ الاحتياطي والاستعادة ---------------- */
+ Views.backup=async(v)=>{
++  const isolated=await Backup.quarantine(),legacy=await Repo.legacyConflictIds();
++  const unresolved=isolated.length+legacy.size;
+   const b=Meta.get("backup",{}),snaps=await Backup.snapshots(),fs=Backup.fsSupported(),dir=Meta.get("backupDir",null),dirState=await Backup.folderState();
+   let persisted=null,est=null;try{persisted=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null;est=navigator.storage&&navigator.storage.estimate?await navigator.storage.estimate():null}catch(e){}
+   const nS=await DB.count("sessions"),nC=Repo.childList().length,ext=b.lastExternalAt,days=ext?U.daysAgo(ext.slice(0,10)):null,st=Meta.settings();
+   const extOk=ext&&days<st.reminderDays&&(b.changesSinceExternal||0)<st.reminderChanges;
+   const L=(ok,t,d)=>'<li class="'+(ok===true?"ok":ok===false?"no":"mid")+'"><span class="li-i">'+(ok===true?"✓":ok===false?"!":"•")+'</span><div><b>'+t+'</b><small>'+d+'</small></div></li>';
+   v.innerHTML='<section class="hero"><div class="hero-t"><h1>النسخ الاحتياطي والاستعادة</h1><p>'+nC+' طفل · '+nS+' جلسة على هذا الجهاز</p></div></section>'
++   +'<div class="card"><h2>تعارضات غير محسومة ('+unresolved+')</h2>'
++   +(unresolved?'<p>النسخ دي معزولة عن المزامنة والتقارير والتقدم. احتفظ بنسخة خارجية للمراجعة.</p><details><summary>عرض المعرّفات</summary><ul>'
++     +isolated.map(x=>'<li>'+E(x.store)+' · <bdi>'+E(x.record.id)+'</bdi></li>').join("")
++     +[...legacy].map(id=>'<li>جلسة قديمة · <bdi>'+E(id)+'</bdi></li>').join("")+'</ul></details>':'')+'</div>'
+    +'<div class="card"><h2>🛡️ طبقات حماية بياناتك</h2><ul class="layers">'
+    +L(true,"1 · حفظ مؤكَّد على الجهاز","كل جلسة بتتكتب في قاعدة بيانات المتصفح (IndexedDB) في معاملة واحدة، وبعدها بنقرأها تاني ونطابقها قبل ما نقول «تم الحفظ».")
+    +L(true,"2 · مسودة تلقائية أثناء الكتابة","النموذج بيتحفظ كمسودة كل نص ثانية تقريباً؛ لو الصفحة اتقفلت أو النت قطع ترجع تكمل.")
+@@ -223,7 +229,7 @@ Views.backup=async(v)=>{
+ /* ---------------- سلة المحذوفات ---------------- */
+ function purgeError(e){
+   if(e.code==="DELETE_NOT_CONFIRMED"){
+-    UI.toast("الحذف النهائي متوقف لحد تأكيد حذف كل جلسة من الشيت المرتبط. تقدر تسترجع من السلة. لو فيه جلسات نشطة للطفل استرجع الطفل الأول.","warn",9500);
++    UI.toast("الحذف معلّق. استرجع الطفل لو عنده جلسات نشطة. اتصل بالشيت الأصلي واضغط إرسال الآن ثم أعد المحاولة، أو استرجع من السلة.","warn",9500);
+     return
+   }
+   UI.toast("فشل الحذف: "+(e.message||e),"bad")
+@@ -231,7 +237,7 @@ function purgeError(e){
+ Views.trash=async(v)=>{
+   const kids=Repo.childList(true).filter(c=>c._del),sess=(await Repo.sessions({includeDeleted:true})).filter(s=>s._del);
+   const drafts=[];for(const r of await DB.getAll("drafts")){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
+-  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. الجلسة المرتبطة بتفضل في السلة لحد تأكيد الشيت لحذفها. بعدها تقدر تختار الحذف النهائي بنفسك.</p></div></section>'
++  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. للحذف النهائي لازم تأكيد جديد من الشيت الأصلي. لو الربط اتغيّر ارجع للشيت الأصلي واضغط إرسال الآن، أو استرجع الجلسة.</p></div></section>'
+    +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(c=>'<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> <small class="muted">'+((Repo.stats.get(c.id)||{}).count||0)+' جلسة</small></span><span class="row"><button class="btn sm" data-a="restoreChild" data-id="'+E(c.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeChild" data-id="'+E(c.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+    +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(s=>'<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small></span><span class="row"><button class="btn sm" data-a="restoreSession" data-id="'+E(s.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeSession" data-id="'+E(s.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+    +'<div class="card"><h2>مسودات متجاهَلة ('+drafts.length+')</h2>'+(drafts.length?drafts.map(d=>'<div class="snap"><span><b>'+E((Repo.children.get(d.childId)||{}).name||"؟")+'</b> · '+E(d.kind==="plan"?"مسودة خطة":"مسودة جلسة "+U.fmtDate(d.date))+' <small class="muted">'+E(U.fmtDT(d._delAt))+'</small></span><span class="row"><button class="btn sm" data-a="restoreDraft" data-id="'+E(d._key)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeDraft" data-id="'+E(d._key)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>';
+@@ -254,7 +260,7 @@ Views.settings=async(v)=>{
+    +'<div class="card"><h2>🧩 التخصصات (Modules)</h2><p class="muted">التطبيق مبني بوحدات: كل تخصص بيعرّف مقياس الاستجابة ومكتبة الأنشطة الخاصة به من غير ما يغيّر النواة أو البيانات.</p><ul class="mods">'
+    +Domains.list.map(d=>'<li><b>'+E(d.label)+'</b> <span class="tag '+(d.status==="ready"?"ok":"")+'">'+(d.status==="ready"?"متاح":"قريباً — البنية جاهزة")+'</span>'+(d.library?'<small class="muted"> · مكتبة '+d.library.items.length+' نشاط</small>':'')+'</li>').join("")+'</ul></div>'
+    +'<div class="card"><h2>ℹ️ الجهاز والبيانات</h2><table class="t kv"><tr><td>الإصدار</td><td dir="ltr">'+E(APP.name+" v"+APP.version+" ("+APP.build+")")+'</td></tr><tr><td>معرّف الجهاز</td><td dir="ltr">'+E(Meta.get("device",""))+'</td></tr><tr><td>بنية البيانات</td><td dir="ltr">IndexedDB «'+E(DB.name)+'» v'+DB.version+' · data schema '+APP.dataSchema+' · ws «'+E(WS)+'»</td></tr><tr><td>صيغة الخطط</td><td dir="ltr">ar.utp v1 · .arplan v1</td></tr></table></div>'
+-   +'<div class="card danger-zone"><h2>⚠️ منطقة خطرة</h2><p class="muted">مسح كل بيانات التطبيق من الجهاز ده (مثلاً بعد النقل لجهاز جديد). هيتم تنزيل نسخة احتياطية تلقائياً قبل المسح.</p><button class="btn ghost danger" data-a="wipeAll">مسح كل البيانات من هذا الجهاز</button></div>';
++   +'<div class="card danger-zone"><h2>المسح الكامل موقوف</h2><p>المسح بيزيل اللقطات المحلية كمان. صدّر نسخة خارجية وتحقق منها على جهاز معزول.</p></div>';
+ };
+ 
+ /* ---------------- عن التطبيق ---------------- */
+@@ -537,15 +543,40 @@ const Act={
+     U.download(Backup.pfx()+"snapshot-"+s.at.slice(0,16).replace(/[:T]/g,"-")+".arbak",new Blob([JSON.stringify(body)],{type:"application/json"}))},
+   async snapRestore(el){const s=await DB.get("snapshots",el.dataset.id);if(s)await Act.restoreFlow(s.p,"لقطة "+U.fmtDT(s.at),{internal:true})},
+   async restoreFlow(body,name,opt){
+-    let data,vr;try{vr=await Backup.verify(body,opt);data=await Backup.validate(body,UI.password,opt)}catch(e){if(e.message!=="CANCEL")UI.modal({title:e.code==="UNTRUSTED"?"⛔ الملف ده مش هيتسترجع":"لا يمكن الاستعادة",body:'<p class="pre">'+E(e.message||e)+'</p>'+(e.code==="UNTRUSTED"?'<p class="muted">البيانات الحالية ما اتغيّرتش. استرجع من نسخة تانية سليمة، أو من «اللقطات الداخلية».</p>':'')});return}
+-    const n=k=>(data[k]||[]).length;
+-    const mode=await UI.modal({title:"♻️ استعادة: "+name,wide:true,body:'<table class="t kv"><tr><td>تاريخ النسخة</td><td>'+E(U.fmtDT(body.createdAt))+'</td></tr><tr><td>من إصدار</td><td dir="ltr">'+E(body.app&&body.app.version||"—")+'</td></tr><tr><td>المحتوى</td><td>'+n("children")+' طفل · '+n("plans")+' إصدار خطة · '+n("sessions")+' جلسة · '+n("audit")+' سجل تعديل</td></tr><tr><td>السلامة</td><td>'+(vr.status==="ok"?"✓ البصمة مطابقة (SHA-256)":"لقطة داخلية من الجهاز ده")+(body.encrypted?" · مشفّرة":"")+'</td></tr></table>'
+-      +'<p><b>دمج (موصى به):</b> بيضيف الناقص ويحدّث الأقدم بالأحدث، ولو نفس الجلسة اتعدلت في المكانين بيحتفظ بالنسختين. <b>مفيش أي حذف.</b></p><p><b>استبدال كامل:</b> بيخلّي الجهاز نسخة طبق الأصل من الملف (أي حاجة مش في الملف هتتشال). قبله بنعمل لقطة أمان.</p>',
+-      buttons:[{v:"merge",t:"دمج (موصى به)"},{v:"replace",t:"استبدال كامل",cls:"ghost danger"},{v:null,t:"إلغاء"}]});
+-    if(!mode)return;if(mode==="replace"&&!(await UI.typed("تأكيد الاستبدال الكامل","كل بيانات الجهاز الحالية هتتبدل بمحتوى الملف. (فيه لقطة أمان هتتعمل قبلها)","استبدال")))return;
+-    try{const s=await Backup.restore(body,mode,UI.password,data);Backup.noteChange().catch(()=>{});
+-      UI.modal({title:"✓ تمت الاستعادة",body:'<p>'+(mode==="merge"?"دمج: اتضاف "+s.added+"، اتحدّث "+s.updated+"، بدون تغيير "+s.kept+(s.conflicts?"، و"+s.conflicts+" جلسة اتعدّلت في المكانين اتحفظت كنسخة إضافية":""):"استبدال: اتسترجع "+s.added+" سجل")+'.</p><p class="muted">لقطة الأمان قبل الاستعادة موجودة في «اللقطات الداخلية» لو احتجت ترجع.</p>'});
+-      UI.keepScroll=true;UI.render()}catch(e){if(e.code==="EPOCH")UI.onEpoch();else UI.modal({title:"فشل الاستعادة",body:'<p class="pre">'+E(e.message||e)+'\n\nالبيانات الحالية ما اتغيرتش (المعاملة بتتلغي بالكامل عند الخطأ).</p>'})}},
++    try{
++      let preview=await Backup.preview(body,"merge",UI.password,name,opt);
++      const n=k=>(body.data[k]||[]).length;
++      const info='<p>المصدر <bdi>'+E(name)+'</bdi> · '+E(U.fmtDT(body.createdAt))+' · إصدار <bdi>'+E(body.app?.version||"—")+'</bdi></p>'
++        +'<p>'+n("children")+' طفل · '+n("plans")+' إصدار خطة · '+n("sessions")+' جلسة · '+n("audit")+' سجل تعديل</p>'
++        +'<p>'+(opt?.internal?"لقطة داخلية من الجهاز ده":"✓ البصمة مطابقة (SHA-256)")+(body.encrypted?" · مشفّرة":"")+'</p>';
++      const mode=await UI.modal({title:"♻️ معاينة الاستعادة",wide:true,body:info
++        +'<p><b>دمج (موصى به)</b> يضيف '+preview.added+' سجل. التعارضات المعزولة للمراجعة '+preview.conflicts+'، من غير حذف أو كتابة فوق السجلات الحالية. بنحفظ لقطة أمان ونتحقق منها الأول.</p>'
++        +'<p>الاستبدال الكامل له معاينة وتأكيد منفصل. الشيت مش نسخة احتياطية.</p>',
++        buttons:[{v:"merge",t:"دمج (موصى به)"},{v:"replace",t:"معاينة الاستبدال الكامل",cls:"ghost danger"},{v:null,t:"إلغاء"}]});
++      if(!mode)return;
++      if(mode==="replace"){
++        preview=await Backup.preview(body,mode,UI.password,name,opt);
++        const label={local:"محلية",pending:"بانتظار الإرسال",delivered:"وصلت حسب آخر فحص",diverged:"نسخة تانية",unconfirmed:"غير مؤكدة",rejected:"مرفوضة","other-destination":"وجهة سابقة"};
++        const list=preview.removed.map(r=>'<li><bdi>'+E(r.id)+'</bdi> · '+E(r.date)+' · '+E(label[r.state]||r.state)+'</li>').join("");
++        const proceed=await UI.modal({title:"معاينة الاستبدال الكامل",wide:true,body:info
++          +'<p>الأطفال والخطط والجلسات الحالية اللي مش في الملف هتتشال. سجل التغييرات والمعزولات هيفضلوا. هنضيف '+preview.added+' سجل ونغيّر '+preview.updated+'.</p>'
++          +'<p><b>جلسات هتختفي أو تتبدل ('+preview.removed.length+')</b></p><ul>'+list+'</ul>'
++          +'<p class="muted">بصمة المعاينة <bdi>'+E(preview.digest)+'</bdi></p>'
++          +(preview.blocked?'<p>الاستبدال موقوف لحماية الجلسات المرتبطة بالمشرف. ارجع واختار الدمج.</p>':'<p>لن يتم الاستبدال إلا بعد التحقق من لقطة الأمان.</p>'),
++          buttons:preview.blocked?[{v:null,t:"رجوع"}]:[{v:null,t:"إلغاء"},{v:true,t:"متابعة",cls:"ghost danger"}]});
++        if(!proceed||preview.blocked||!await UI.typed("تأكيد الاستبدال الكامل","راجع المصدر والجلسات المتأثرة قبل التأكيد.","استبدال"))return
++      }
++      const s=await Backup.restore(body,mode,UI.password,null,{preview});
++      Backup.noteChange().catch(()=>{});
++      UI.modal({title:"✓ تمت الاستعادة",body:'<p>اتضاف '+s.added+'، اتحدّث '+s.updated+'، بدون تغيير '+s.kept+'، تعارضات جديدة معزولة '+s.conflicts+'.</p><p>لقطة الأمان موجودة في «اللقطات الداخلية».</p>'});
++      UI.keepScroll=true;UI.render()
++    }catch(e){
++      if(e.message==="CANCEL")return;
++      if(e.code==="EPOCH")return UI.onEpoch();
++      UI.modal({title:e.committed?"تم الحفظ وتعذّر تحديث العرض":e.code==="UNTRUSTED"?"⛔ الملف ده مش هيتسترجع":"فشل الاستعادة",
++        body:'<p class="pre">'+E(e.message||e)+'</p>'+(e.committed?'':'<p>لم يتم تطبيق الاستعادة. تقدر تنزّل نسخة خارجية من صفحة النسخ الاحتياطي وتتحقق منها على جهاز معزول.</p>')})
++    }
++  },
+   /* ---- سلة المحذوفات ---- */
+   async restoreChild(el){await Repo.setDeleted("children",el.dataset.id,false,"child");await Repo.reload();UI.toast("✓ اتسترجع.");UI.keepScroll=true;UI.render()},
+   async purgeChild(el){const c=Repo.children.get(el.dataset.id);if(!c)return;const n=(Repo.stats.get(c.id)||{}).count||0;
+@@ -611,8 +642,8 @@ const Act={
+     UI.modal({title:"⏳ جارٍ إعادة ترميز البيانات…",body:'<p>ما تقفلش الصفحة. كل البيانات بتتكتب في معاملة واحدة: يا تتم كلها يا ما يتغيرش حاجة.</p>',buttons:[]});
+     try{const r=await Sec.migrate(next);UI.closeModal();await Repo.reload();UI.toast(msg+(r.skipped?" ("+r.skipped+" قيمة قديمة تعذّر فكها فاتسابت كما هي)":""),"ok",6000);UI.keepScroll=true;UI.render()}
+     catch(e){UI.closeModal();UI.modal({title:"لم يتم التغيير",body:'<p class="pre">'+E(e.message||e)+'\n\nالبيانات زي ما هي بدون أي تغيير.</p>'})}},
+-  async wipeAll(){if(!(await UI.typed("مسح كل البيانات","هيتم تنزيل نسخة احتياطية أولاً، وبعدها مسح كل الأطفال والخطط والجلسات واللقطات من الجهاز ده نهائياً.","مسح نهائي")))return;
+-    try{await Backup.exportFile()}catch(e){if(!(await UI.confirm("تعذّر تنزيل النسخة. مسح برضه؟")))return}await Lock.wipe()},
++  async wipeAll(){try{await Backup.wipe()}catch(e){UI.modal({title:"المسح موقوف",body:"<p>"+E(e.message)+"</p>"})}},
++
+   /* ---- أخرى ---- */
+   async unlockAgain(){await UI.onEpoch()}
+ };
+@@ -629,14 +660,10 @@ const Lock={
+     const go=async()=>{btn.disabled=true;err.textContent="";const ok=await Sec.unlock(inp.value);btn.disabled=false;
+       if(ok){el.hidden=true;el.innerHTML="";document.body.classList.remove("locked");Idle.last=Date.now();res(true)}else{err.textContent="كلمة السر غير صحيحة.";inp.select()}};
+     btn.onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go()};el.querySelector("#lkForgot").onclick=()=>Lock.forgot()})},
+-  async forgot(){const r=await UI.modal({title:"نسيت كلمة السر",body:'<p>التشفير حقيقي: <b>مفيش أي طريقة</b> لفتح البيانات من غير كلمة السر (ولا حتى من المطوّر).</p><ul><li>تقدر تنزّل البيانات المشفّرة زي ما هي كنسخة احتياطية — لو افتكرت كلمة السر بعدين تقدر تسترجعها.</li><li>أو تمسح البيانات من الجهاز وتبدأ من جديد، وتسترجع من نسخة احتياطية قديمة غير مشفّرة لو عندك.</li></ul>',
+-      buttons:[{v:"dump",t:"⬇️ تنزيل البيانات المشفّرة"},{v:"wipe",t:"مسح والبدء من جديد",cls:"ghost danger"},{v:null,t:"رجوع"}]});
+-    if(r==="dump"){try{await Backup.exportFile();UI.toast("✓ اتنزلت النسخة المشفّرة.")}catch(e){UI.toast("فشل: "+(e.message||e),"bad")}}
+-    else if(r==="wipe"){if(await UI.typed("مسح كل البيانات","هيتم تنزيل البيانات المشفّرة أولاً، وبعدها مسح كل شيء من الجهاز.","مسح نهائي")){try{await Backup.exportFile()}catch(e){}await Lock.wipe()}}},
+-  async wipe(){try{DB.db&&DB.db.close()}catch(e){}
+-    await new Promise(r=>{const q=indexedDB.deleteDatabase(DB.name);q.onsuccess=q.onerror=q.onblocked=()=>r()});
+-    try{Object.keys(localStorage).filter(k=>k.startsWith("arst_")).forEach(k=>localStorage.removeItem(k))}catch(e){}
+-    try{Bus.ch&&Bus.ch.postMessage({type:"wiped"})}catch(e){}location.hash="#/";location.reload()}
++  async forgot(){const r=await UI.modal({title:"نسيت كلمة السر",body:'<p>مفيش طريقة لفتح البيانات من غير كلمة السر. تقدر تنزّل نسخة مشفّرة وتسترجعها لو افتكرت كلمة السر. المسح الكامل موقوف لحماية النسخ المحلية.</p>',
++      buttons:[{v:"dump",t:"⬇️ تنزيل البيانات المشفّرة"},{v:null,t:"رجوع"}]});
++    if(r==="dump"){try{await Backup.exportFile();UI.toast("بدأ تنزيل النسخة المشفّرة. اتأكد من وجودها.")}catch(e){UI.toast("فشل: "+(e.message||e),"bad")}}},
++  async wipe(){return Backup.wipe()}
+ };
+ const Idle={last:Date.now(),
+   init(){["pointerdown","keydown","touchstart","wheel"].forEach(ev=>addEventListener(ev,()=>{Idle.last=Date.now()},{passive:true,capture:true}));setInterval(()=>Idle.check(),15000)},
+@@ -690,6 +717,8 @@ async function boot(){
+    if(byName!==want||(tag&&tag!==want)){document.body.classList.remove("booting");
+      UI.$("#view").innerHTML='<div class="card fatal" id="chanBlock"><h1>⛔ التطبيق ده مش هيفتح البيانات دي</h1><p class="pre">'+E("النسخة دي من التطبيق «"+(want==="trial"?"تجريبية":"حقيقية")+"»، وقاعدة البيانات اللي اتفتحت عليها علامة «"+(tag||byName)+"».\nعلشان البيانات التجريبية والحقيقية ما يختلطوش، التطبيق وقف من غير ما يغيّر أي حاجة.\nاقفل الصفحة وافتح النسخة الصح من التطبيق، أو ابعت الرسالة دي للمسؤول عن التطبيق.")+'</p></div>';return}
+    if(!tag)await Meta.set("channel",want)}
++  // Only after validating the database channel. Never touch release pairings.
++  if(APP.channel!=="release"&&Meta.get("sync"))await Meta.set("sync",null);
+   if(!Meta.get("device"))await Meta.set("device","dev-"+U.uuid().slice(0,8));
+   if(!Meta.get("installedAt"))await Meta.set("installedAt",U.now());
+   try{await Staff.ensureFromSettings()}catch(e){console.warn("staff",e)} /* (1.4.0) اسم الأخصائي في الإعدادات = الأخصائي الحالي */
+diff --git a/App3/apps-script-c3/Code.gs b/App3/apps-script-c3/Code.gs
+index 8e9e190..e8074af 100644
+--- a/App3/apps-script-c3/Code.gs
++++ b/App3/apps-script-c3/Code.gs
+@@ -38,7 +38,8 @@ COLS[SH.SESS] = [
+   ["rNone", "بدون تقييم", "n", 60], ["avg", "المتوسط ٪", "n", 70], ["flag", "طلب رأي المشرف", "s", 90], ["notes", "ملاحظة الجلسة", "s", 260],
+   ["acts", "الأنشطة والاستجابة", "s", 320], ["behavior", "السلوك", "s", 180], ["difficulties", "الصعوبات", "s", 180], ["next", "المطلوب للجلسة القادمة", "s", 180],
+   ["source", "المصدر", "s", 80], ["updatedAt", "آخر تعديل (الجهاز)", "s", 130], ["arrivedAt", "وصلت في", "s", 130], ["device", "الجهاز", "s", 95],
+-  ["appVersion", "إصدار التطبيق", "s", 70], ["childId", "معرف الطفل", "s", 200], ["perWeek", "جلسات أسبوعياً (الخطة)", "n", 80], ["domain", "التخصص", "s", 90]
++  ["appVersion", "إصدار التطبيق", "s", 70], ["childId", "معرف الطفل", "s", 200], ["perWeek", "جلسات أسبوعياً (الخطة)", "n", 80], ["domain", "التخصص", "s", 90],
++  ["deleteDigest", "بصمة طلب الحذف", "s", 130], ["deleteSeal", "بصمة الصف المحذوف", "s", 130]
+ ];
+ COLS[SH.ACT] = [
+   ["sid", "معرف الجلسة", "s", 120], ["rev", "الإصدار", "n", 55], ["current", "حالي", "s", 45], ["center", "المركز", "s", 100], ["specialist", "الأخصائي", "s", 110],
+@@ -364,6 +365,16 @@ function normSession_(s, p, dev) {
+   };
+ }
+ 
++// Only issue a reconciliation receipt for an unchanged tombstone. This is
++// integrity metadata, not authentication. Never infer deletion from timestamps.
++function deletionSeal_(o) {
++  return sha_(JSON.stringify(COLS[SH.SESS].filter(function (d) {
++    return d[0] !== "deleteSeal";
++  }).map(function (d) {
++    var v = o[d[0]];
++    return v == null ? "" : String(v);
++  })));
++}
+ function ingest_(body, p) {
+   var dev = body.device || {}, devId = str_(dev.id, 40) || "?", S = settings_(), now = fmt_(), today = today_();
+   var list = Array.isArray(body.sessions) ? body.sessions.slice(0, 50) : [];
+@@ -372,14 +383,23 @@ function ingest_(body, p) {
+     var s = normSession_(raw, p, devId);
+     if (!s) { if (raw && raw.id) acks.push({ id: str_(raw.id, 160), rev: int_(raw.rev, 1, 1), status: "rejected" }); return; }
+     s.appVersion = str_(body.app && body.app.version, 20) || s.appVersion;
++    s.deleteDigest = s.del && /^[a-f0-9]{64}$/.test(raw.deleteDigest) ? String(raw.deleteDigest) : "";
++    s.deleteSeal = s.deleteDigest ? deletionSeal_(s) : "";
+     if (seen[s.id] && seen[s.id].rev >= s.rev) return; seen[s.id] = s;
+   });
+   Object.keys(seen).forEach(function (k) { incoming.push(seen[k]); });
+ 
+   var KS = keyMap_(SH.SESS), rows = readAll_(KS), idx = {}, cId = KS.km.id, cRev = KS.km.rev;
+-  rows.forEach(function (r, i) { idx[String(r[cId - 1])] = i; });
++  var duplicates = Object.create(null);
++  rows.forEach(function (r, i) {
++    var id = String(r[cId - 1]);
++    if (Object.prototype.hasOwnProperty.call(idx, id)) duplicates[id] = true;
++    idx[id] = i;
++  });
+   /* (C3) النسخة المحفوظة: رقمها وبصمة وقتها (obj_ بيحوّل أي قيمة تاريخ لنفس شكل النص) */
+-  var stored_ = function (i) { var o = obj_(KS, rows[i]); return { rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
++  var stored_ = function (i) { var o = obj_(KS, rows[i]); return { deleted: o.status === "محذوفة",
++    deleteDigest: o.status === "محذوفة" && o.deleteDigest && o.deleteSeal === deletionSeal_(o) ? o.deleteDigest : "",
++    rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
+   var changed = [], toAppend = [];
+   incoming.forEach(function (s) {
+     var i = idx[s.id];
+@@ -415,7 +435,7 @@ function ingest_(body, p) {
+     body.verify.slice(0, 50).forEach(function (v) {
+       if (!v || typeof v !== "object") return; var id = str_(v.id, 160); if (!/^[\w:~.\-@]{3,160}$/.test(id)) return;
+       var rev = int_(v.rev, 0, 0, 1000000), upd = str_(v.upd, 40).replace("T", " ").slice(0, 19), i = idx[id];
+-      if (i === undefined) { checks.push({ id: id, have: 0, match: false, stored: null }); return; }
++      if (duplicates[id] || i === undefined) { checks.push({ id: id, have: 0, match: false, stored: null }); return; }
+       var sc = stored_(i); checks.push({ id: id, have: sc.rev, match: sc.rev === rev ? sameStamp_(sc.upd, upd) : false, stored: sc });
+     }); }
+ 
+diff --git a/tests/c3/test_gas_c3.js b/tests/c3/test_gas_c3.js
+index 9648342..bf509ad 100644
+--- a/tests/c3/test_gas_c3.js
++++ b/tests/c3/test_gas_c3.js
+@@ -47,6 +47,12 @@ const T1 = "2026-12-10T10:00:00.120Z", T2 = "2026-12-10T10:00:07.450Z";
+   const c = r.checks || [];
+   ok("U7 verify: same copy / newer on sheet / device newer / other copy / missing; malformed skipped; sessions sheet unchanged",
+     c.length === 5 && c[0].have === 2 && c[0].match === true && c[1].have === 3 && c[1].match === false && c[2].have === 1 && c[2].match === false && c[3].match === false && c[4].have === 0 && c[4].stored === null && sess() === before, c); }
++// Duplicate rows must never yield a successful proof even if the last matches.
++{ const {ctx,post}=fresh(); post("dev-A",[S("s-double",1,T1)]);
++  const sh=ctx.__state.ss.getSheetByName("الجلسات");
++  const row=sh.dump()[1]; sh.getRange(3,1,1,row.length).setValues([row]);
++  const q=post("dev-A",[],{kind:"ping",verify:[{id:"s-double",rev:1,upd:T1}]}).checks[0];
++  ok("D1 duplicate remote id cannot authorize purge", q.match===false && !q.stored,q); }
+ // U8 verify cap
+ { const { post } = fresh(); const v = []; for (let i = 0; i < 60; i++) v.push({ id: "s-cap-" + i, rev: 1, upd: T1 }); const r = post("dev-A", [], { kind: "ping", verify: v });
+   ok("U8 verify capped at 50", (r.checks || []).length === 50, (r.checks || []).length); }
+diff --git a/tests/test_batch2_boundaries.py b/tests/test_batch2_boundaries.py
+new file mode 100644
+index 0000000..c93448a
+--- /dev/null
++++ b/tests/test_batch2_boundaries.py
+@@ -0,0 +1,59 @@
++"""Batch 2 local-only browser contracts. No real profiles, requests or credentials."""
++from pathlib import Path
++from playwright.sync_api import sync_playwright
++import json, hashlib, sys
++
++def inspect(browser, html):
++    page = browser.new_page(service_workers="block")
++    origin = "http://127.0.0.1:8777/"
++    external = []
++    def guard(route):
++        if route.request.url == origin:
++            return route.fulfill(body=html, content_type="text/html; charset=utf-8")
++        external.append(route.request.resource_type)
++        route.abort()
++    page.route("**/*", guard)
++    page.goto(origin)
++    page.locator("#view").get_by_text("طفل جديد",exact=False).first.wait_for()
++    page.evaluate("""async()=>{await ARST.Meta.set("sync",{enabled:true,token:"fixture",url:"https://example.invalid/"})}""")
++    page.reload()
++    page.locator("#view").get_by_text("طفل جديد",exact=False).first.wait_for()
++    result=page.evaluate("""async()=>{
++      const {DB,Backup:B,Repo:R,Sync:S,Meta:M,U,Codec:C}=ARST;
++      const res={oldTrialCredentialCleared:!(await DB.get('meta','sync'))?.v && !M.get('sync')};
++      const body=await B.fileBody();
++      res.validBackup=!!await B.validate(body);
++      delete body.integrity.bind;
++      try{await B.validate(body);res.missingBindBlocked=false}catch(e){res.missingBindBlocked=e.status==='channel'}
++      const row={childId:'fixture',date:U.today(),notes:'synthetic',activities:[],conflictOf:'original',id:'legacy~copy'};
++      await R.saveSession(row,{isNew:true});
++      await R.loadStats();
++      res.historyFiltered=!(await R.sessions()).length && !(await R.session(row.id));
++      res.statsFiltered=!(R.stats.get(row.childId)?.count);
++      res.storageRetained=!!await DB.get('sessions',row.id);
++      res.uploadFiltered=!(await S.dirty(true)).includes(row.id) && !(await S.payload(row.id));
++      await S.loadRevs();
++      res.tallyFiltered=S.tally().total===0;
++      const rec=await DB.get('sessions',row.id);
++      rec.p=await C.encWith(rec.p,'synthetic',C.newSalt());
++      C.pass='synthetic';
++      await DB.tx(['sessions'],'readwrite',s=>{s.sessions.put(rec)});
++      await R.loadStats();
++      res.encryptedFiltered=!(await R.sessions()).length && !R.stats.get(row.childId)?.count && !(await S.dirty(true)).includes(row.id);
++      const now=Date.now;S.on=()=>true;S.revs=new Map([['x',2]]);S.revsLoaded=true;
++      res.transientAllowed=S.healthy();
++      try{Date.now=()=>now()+660000;res.stuckNotHealthy=!S.healthy()}finally{Date.now=now}
++      return res
++    }""")
++    result["noExternalRequests"]=not external
++    page.context.close()
++    return result
++
++if __name__=="__main__":
++    html=Path(sys.argv[1]).read_bytes()
++    with sync_playwright() as pw:
++        browser=pw.chromium.launch(channel="chrome")
++        checks=inspect(browser,html)
++        browser.close()
++    print(json.dumps(dict(sha256=hashlib.sha256(html).hexdigest(),checks=checks)))
++    sys.exit(int(not all(checks.values())))
+diff --git a/tests/test_batch2_recovery.py b/tests/test_batch2_recovery.py
+new file mode 100644
+index 0000000..3973b9e
+--- /dev/null
++++ b/tests/test_batch2_recovery.py
+@@ -0,0 +1,201 @@
++"""P1 recovery contract. Synthetic data, fresh Chrome storage and no external traffic.
++Run: python tests/test_batch2_recovery.py FILE.html OUTPUT.json [case ...]
++"""
++import hashlib
++import json
++from pathlib import Path
++import sys
++from playwright.sync_api import sync_playwright
++
++
++CASES = {
++    "require": ("replace without preview", "PREVIEW_REQUIRED, unchanged"),
++    "snapshot": ("force null safety snapshot", "SNAPSHOT_FAILED, unchanged"),
++    "readback": ("return nonexistent snapshot id", "SNAPSHOT_FAILED, unchanged"),
++    "quota": ("throw QuotaExceededError at snapshot write", "SNAPSHOT_FAILED, unchanged"),
++    "wipe": ("force snapshot failure before wipe", "SNAPSHOT_FAILED, unchanged"),
++    "race": ("other IndexedDB connection edits session after snapshot", "PREVIEW_STALE, preserve edit"),
++    "wipe-safe": ("wipe with local-only safety copy", "WIPE_REQUIRES_EXTERNAL, unchanged"),
++    "stale": ("modify stored session content with same timestamp after preview", "PREVIEW_STALE, preserve edit"),
++    "file": ("swap valid input after preview", "PREVIEW_STALE, unchanged"),
++    "linked": ("omit session after actual write on local C3 mock", "visible source and state, LINKED_REMOVAL, one active sheet row"),
++    "replace": ("preview and replace unlinked data", "old session absent, recoverable from snapshot"),
++    "plain": ("merge divergent child, plan and session twice", "three quarantined, unchanged live rows, no duplicate"),
++    "encrypted": ("merge independently encrypted child, plan and session twice into encrypted DB", "three encrypted conflicts; one live session"),
++    "wrong": ("attempt encrypted merge with incorrect password", "no writes and no conflicts"),
++    "reload": ("inject stats index failure after successful merge write", "explicit RELOAD_FAILED with committed flag"),
++    "large": ("merge 500 different sessions then repeat", "501 unique sessions and no quarantine"),
++}
++JS = """async ([code,mode])=>{
++ const {Backup:B,Repo:R,DB,Store,Codec:C,Sec,Sync:S,U}=ARST;
++ S.kick=()=>{};
++ const key=crypto.randomUUID(), ask=async()=>mode==="wrong"?"":key;
++ const childId="qa-fake", session={id:"qa-session",childId,nonce:"qa",date:U.today(),activities:[],notes:"original"};
++ const enc=mode==="encrypted"||mode==="wrong";
++ if(enc)await Sec.migrate({enabled:true,pass:crypto.randomUUID()});
++ const empty=await B.fileBody();
++ await R.saveChild({id:childId,name:"Synthetic fixture"},{isNew:true});
++ await R.addPlanVersion(childId,{id:"qa-plan",domain:"generic",title:"fixture",goals:[],activities:[]},{});
++ await R.saveSession(session,{isNew:true});
++ const get=()=>DB.get("sessions",session.id);
++ const snap=async()=>Object.fromEntries(await Promise.all(["children","sessions","plans","audit"].map(async n=>[n,await DB.getAll(n)])));
++ const q=async()=>typeof B.quarantine==="function"?await B.quarantine():[];
++ const merging=["plain","encrypted","wrong","large","reload"].includes(mode);
++ const strategy=merging?"merge":"replace";
++ const file=merging?await B.fileBody():empty;
++ if(mode==="linked"){
++    await S.pair(S.decode(code));
++    S.transport={post:(_,body)=>window.mockPost(body)};
++    await S.run(true);
++    if((await window.mockPost(null)).active!==1||!S.allDelivered())throw Error("FixtureDelivery");
++ }
++ if(merging){
++   const d=file.data;
++   if(mode==="large"||mode==="reload"){
++      const row=d.sessions[0];
++      d.sessions=Array.from({length:mode==="large"?500:1},(_,i)=>{
++        const id="extra-"+i;
++        return {...row,id,nonce:id,p:{...row.p,id,nonce:id}};
++      });
++   }else{
++     const salt=C.newSalt();
++     d.audit=[];
++     for(const [n,k] of [["children","name"],["plans","title"],["sessions","notes"]]){
++       const r=d[n][0], p=await C.dec(r.p);
++       p[k]="incoming-"+n;
++       r.p=enc?await C.encWith(p,key,salt):p;
++     }
++     if(enc)file.crypto={salt};
++   }
++   file.counts.sessions=d.sessions.length;
++   await B.seal(file);
++ }
++ const source="synthetic.arbak", before=await snap();
++ let expected=before, preview=null, failure="", committed=false, applied=null;
++ const read=()=>B.preview?B.preview(file,strategy,ask,source):null;
++ const commit=()=>B.restore(file,strategy,ask,null,{preview});
++ let quotaSeen=false;
++ try{
++   if(mode!=="require"&&!mode.startsWith("wipe"))preview=await read();
++   if(mode==="file"){
++     file.data.children=structuredClone(before.children);file.counts.children=1;await B.seal(file);
++   }
++   if(mode==="stale"){
++     const row=await get();row.p.notes="concurrent";
++     await Store.commit({puts:[{store:"sessions",rec:row}]});
++     expected=await snap();
++   }
++   if(mode==="race"){
++     const take=B.snapshot.bind(B);
++     B.snapshot=async(...args)=>{
++       const id=await take(...args);
++       await new Promise((resolve,reject)=>{
++         const op=indexedDB.open(DB.name);
++         op.onerror=()=>reject(op.error);
++         op.onsuccess=()=>{
++           const db=op.result,t=db.transaction('sessions','readwrite');
++           const store=t.objectStore('sessions'),q=store.get(session.id);
++           q.onsuccess=()=>{const row=q.result;row.p.notes="second";store.put(row)};
++           t.oncomplete=()=>{db.close();resolve()};
++           t.onabort=()=>{db.close();reject(t.error)};
++         };
++       });
++       expected=await snap();
++       return id;
++     };
++   }
++   if(mode==="snapshot"||mode==="wipe")B.snapshot=async()=>null;
++   if(mode==="readback")B.snapshot=async()=>"fake-missing";
++   if(mode==="quota"){
++     for(const method of ["put","add"]){
++       const old=IDBObjectStore.prototype[method];
++       IDBObjectStore.prototype[method]=function(...args){
++         if(this.name==="snapshots"){
++            quotaSeen=true;
++            throw new DOMException("Synthetic quota","QuotaExceededError")
++         }
++         return old.apply(this,args)
++       }
++     }
++   }
++   if(mode==="reload")R.loadStats=async()=>{throw Error("SyntheticIndexFailure")};
++   if(mode.startsWith("wipe"))await B.wipe();else applied=await commit();
++ }catch(e){failure=e.code||e.name;committed=!!e.committed}
++ const facts={failure,committed,before:before.sessions.length};
++ const checks={};
++ if(mode==="plain"||mode==="encrypted"||mode==="large"){
++   const first=(await q()).map(x=>x.id).sort();
++   checks.first=!failure;
++   if(!failure){
++     preview=await read();await commit();
++   }
++   const conflicts=await q(), ids=conflicts.map(x=>x.id).sort();
++   facts.conflicts=ids.length;
++   checks.stable=JSON.stringify(first)===JSON.stringify(ids);
++   if(mode==="large"){
++     checks.noConflicts=ids.length===0;
++     checks.noDuplicates=(await DB.count("sessions"))===501;
++   }else{
++     checks.quarantine=ids.length===3&&new Set(ids).size===3;
++     checks.payloads=["sessions","children","plans"].every(n=>{
++       const item=conflicts.find(c=>c.store===n);
++       return !!item&&JSON.stringify(item.record).includes("incoming-"+n);
++     });
++     checks.active=!!(await get())&&(await DB.count("sessions"))===1;
++     const after=await snap();
++     checks.original=["sessions","children","plans"].every(n=>U.canon(before[n])===U.canon(after[n]));
++     checks.visible=(await R.sessions({childId})).length===1&&R.stats.get(childId)?.count===1;
++     await S.loadRevs();
++     checks.sync=S.tally().total===1;
++     if(enc)checks.noPlaintext=!JSON.stringify(after).includes("incoming-");
++   }
++ }else if(mode==="replace"){
++   checks.preview=preview?.removed?.some(x=>x.id===session.id)===true;
++   checks.removed=!failure&&!(await get());
++   checks.recoverable=!!applied?.safety&&(await DB.get("snapshots",applied.safety))?.p?.data.sessions.length===1;
++ }else if(mode==="reload"){
++   checks.disclosed=failure==="RELOAD_FAILED"&&committed;
++   checks.written=!!await DB.get("sessions","extra-0");
++ }else{
++   const codes={race:"PREVIEW_STALE","wipe-safe":"WIPE_REQUIRES_EXTERNAL",require:"PREVIEW_REQUIRED",file:"PREVIEW_STALE",stale:"PREVIEW_STALE",linked:"LINKED_REMOVAL"};
++   checks.failure=mode==="wrong"?!!failure&&failure!=="TypeError":failure===(codes[mode]||"SNAPSHOT_FAILED");
++   checks.unchanged=U.canon(expected)===U.canon(await snap());
++   if(mode==="race")checks.changed=expected.sessions[0].p.notes==="second";
++   if(mode==="quota")checks.injected=quotaSeen;
++   if(mode==="linked"){
++      checks.source=preview?.source===source;
++      checks.verified=preview?.removed?.some(x=>x.id===session.id&&x.state==="delivered")===true;
++      facts.activeSheet=(await window.mockPost(null)).active;
++      checks.sheet=facts.activeSheet===1;
++   }
++ }
++ facts.after=await DB.count("sessions");
++ return {checks,facts};
++}"""
++
++
++def main():
++    from observe_sync import observe
++    html = Path(sys.argv[1]).read_bytes()
++    out = Path(sys.argv[2])
++    rows = {}
++    with sync_playwright() as pw:
++        browser = pw.chromium.launch(channel="chrome")
++        for case in sys.argv[3:] or CASES:
++            action, expected = CASES[case]
++            try:
++                result = observe(browser, html, case, JS)
++                result["ok"] = bool(result["checks"]) and all(v is True for v in result["checks"].values())
++            except Exception as exc:
++                result = {"ok":False, "error":type(exc).__name__}
++                print(case, str(exc)[:250], flush=True)
++            rows[case] = {"action":action, "expected":expected, **result}
++            print(case, json.dumps(result), flush=True)
++            out.write_text(json.dumps({"build":hashlib.sha256(html).hexdigest(), "chrome":browser.version,
++                                        "cases":rows}, indent=2), encoding="utf8")
++        browser.close()
++    return 0 if all(r["ok"] for r in rows.values()) else 1
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tests/test_delete_ack.py b/tests/test_delete_ack.py
+index e059115..183bf47 100644
+--- a/tests/test_delete_ack.py
++++ b/tests/test_delete_ack.py
+@@ -21,7 +21,7 @@ CONTRACT = """async ([code,mode])=>{
+  }
+  if(mode!=='child-active')await R.setDeleted('sessions',id,true,'session');
+  if(mode.startsWith('child'))await R.setDeleted('children',childId,true,'child');
+- if(['confirmed','child-confirmed','restore-again','scope-change','diverged','unpaired'].includes(mode)){
++ if(['confirmed','child-confirmed','child-race','restore-again','scope-change','diverged','unpaired'].includes(mode)){
+     await S.run(true);
+     if((await window.mockPost(null)).active!==0)throw Error('mock deletion missing');
+  }
+@@ -44,6 +44,11 @@ CONTRACT = """async ([code,mode])=>{
+    }))})};
+    await S.run(true);
+  }
++ if(mode==='child-race')S.transport={post:async(_,body)=>{
++   const reply=await window.mockPost(body);
++   await DB.tx(['drafts'],'readwrite',s=>s.drafts.put({key:'late',childId}));
++   return reply
++ }};
+  let error='';
+  try{if(mode.startsWith('child'))await R.purgeChild(childId);else await purge()}
+  catch(e){error=e.code||e.message}
+@@ -63,9 +68,11 @@ if __name__ == "__main__":
+         browser=pw.chromium.launch(channel="chrome")
+         for case in sys.argv[2:] or ("pending","confirmed","restore-again","scope-change","diverged","same",
+                      "rejected","wrong-rev","unknown","offline-only","unpaired","unlink-pending",
+-                     "child-pending","child-active","child-confirmed","unlink-before-send","negative-match"):
++                     "child-race","child-pending","child-active","child-confirmed","unlink-before-send","negative-match"):
+             r=observe(browser,data,case,CONTRACT)
+-            block=case not in ("confirmed","offline-only","unpaired","child-confirmed")
++            # Batch 2 mandates immediate revalidation even after an earlier
++            # acknowledgement. "unpaired" cannot pass until the original is linked.
++            block=case not in ("confirmed","offline-only","child-confirmed")
+             ok=(r["kept"]==block and r["child"]==(case!="child-confirmed")
+                 and r["error"]==("DELETE_NOT_CONFIRMED" if block else "")
+                 and (case!="pending" or r["undo"])
+diff --git a/tests/test_delete_reconcile.py b/tests/test_delete_reconcile.py
+new file mode 100644
+index 0000000..fed95d1
+--- /dev/null
++++ b/tests/test_delete_reconcile.py
+@@ -0,0 +1,105 @@
++"""P0 deletion contract, Chrome IndexedDB and the repo's local Apps Script emulator only."""
++import sys
++import hashlib
++import json
++from pathlib import Path
++from playwright.sync_api import sync_playwright
++from observe_sync import observe
++
++SCENARIO = """async ([code,mode])=>{
++ const {Repo:R,DB,Sync:S,Meta:M,U}=ARST;
++ S.kick=()=>{};
++ const info=S.decode(code);
++ await S.pair(info);
++ let lost=false,writes=0,pings=0,stale=false;
++ const id='p0-001',childId='ar:fake:001';
++ S.transport={...S.transport,post:async(_,body)=>{
++   const reply=await window.mockPost(body);
++   if(body.kind==='ping'){
++     pings++;
++     if(mode==='concurrent'&&stale){
++       const row=await DB.get('sessions',id);
++       row.p.notes='concurrent';
++       await DB.tx(['sessions'],'readwrite',s=>s.sessions.put(row))
++     }
++   }
++   if(body.sessions.some(x=>x.del)){
++     writes++;
++     if(mode==='lost'&&!lost){lost=true;throw Error('synthetic dropped response')}
++   }
++   return reply
++ }};
++ await R.saveChild({id:childId,name:'وهمي'},{isNew:true});
++ await R.saveSession({id,childId,nonce:'unique',date:U.today(),activities:[],notes:'وهمي'},{isNew:true});
++ await S.run(true);
++ const before=await mockPost(null);
++ if(before.active!==1)throw Error('initial delivery');
++ if(mode==='unlink-first')await S.unpair();
++ await R.setDeleted('sessions',id,true,'session');
++ if(mode==='unlink-first')await S.pair({...info,url:info.url+'changed'});
++ if(['relink','different','stale-tab'].includes(mode)){
++   if(mode==='stale-tab'){
++     const cfg=S.cfg();
++     await DB.tx(['meta'],'readwrite',s=>s.meta.put({key:'sync',v:{...cfg,url:info.url+'changed'}}))
++   }else{
++     await S.unpair();
++     await S.pair(mode==='different'?{...info,url:info.url+'changed'}:info)
++   }
++ }
++ await S.run(true);
++ const mid=await mockPost(null);
++ if(mode==='lost')await S.run(true);
++ if(mode==='remote-edit'){
++   const payload={...await S.payload(id),rev:3,del:0,notes:'other device'};
++   const body=await S.body('sessions',[payload]);
++   body.device.id='device-B';
++   await mockPost(body)
++ }
++ if(mode==='changed-content'){
++   const row=await DB.get('sessions',id);
++   row.p.notes='different';
++   await DB.tx(['sessions'],'readwrite',s=>s.sessions.put(row))
++ }
++ if(mode==='old-receipt'){
++   const ack=await DB.get('sync',id);
++   ack.deleteAck.digest='different';
++   await S.record([ack])
++ }
++ if(mode==='offline')S.transport.post=async()=>{throw Error('offline')};
++ const startPings=pings;
++ stale=true;
++ let error='';
++ try{await R.purge('sessions',id,'session')}catch(e){error=e.code||e.message}
++ const kept=!!await DB.get('sessions',id);
++ const after=await mockPost(null);
++ const log=(await DB.getAll('audit')).filter(a=>a.entityId===id).map(a=>a.action);
++ return {mode,log,before,mid,after,kept,writes,lost,pings:pings-startPings,error};
++}"""
++
++
++def main():
++    app=Path(sys.argv[1]).read_bytes()
++    print(json.dumps({'app':hashlib.sha256(app).hexdigest(),
++                      'gas':hashlib.sha256(Path('App3/apps-script-c3/Code.gs').read_bytes()).hexdigest()}))
++    failures=[]
++    with sync_playwright() as pw:
++        browser=pw.chromium.launch(channel='chrome')
++        for mode in ('lost','remote-edit','relink','different','stale-tab','changed-content','offline','concurrent','old-receipt','unlink-first'):
++            r=observe(browser,app,mode,SCENARIO)
++            held=mode not in ('lost','relink')
++            active=int(mode in ('remote-edit','different','stale-tab','unlink-first'))
++            ok=(r['after']==dict(rows=1,active=active) and r['kept']==held
++                and r['error']==('DELETE_NOT_CONFIRMED' if held else '')
++                and (mode!='lost' or (r['lost'] and r['mid']['active']==0))
++                and (held or r['pings']>=1)
++                and ('delete-pending' if held else 'purge') in r['log'])
++            print(json.dumps(dict(actual=r,expected=dict(held=held,active=active,rows=1),ok=ok)),flush=True)
++            if not ok:
++                failures.append(mode)
++        browser.close()
++    if failures:
++        sys.exit(str(failures))
++
++
++if __name__=='__main__':
++    main()
+diff --git a/tests/test_two_tabs.py b/tests/test_two_tabs.py
+new file mode 100644
+index 0000000..dc8fd46
+--- /dev/null
++++ b/tests/test_two_tabs.py
+@@ -0,0 +1,39 @@
++"""Two real Chrome pages on one disposable origin. All network intercepted."""
++from pathlib import Path
++import hashlib
++import json
++import sys
++from playwright.sync_api import sync_playwright
++
++html = Path(sys.argv[1]).read_bytes()
++url = 'http://127.0.0.1:8897/'
++with sync_playwright() as pw:
++    browser = pw.chromium.launch(channel="chrome")
++    ctx = browser.new_context(service_workers="block")
++    ctx.route("**/*", lambda r: r.fulfill(body=html,content_type="text/html; charset=utf-8")
++              if r.request.url == url else r.abort())
++    a,b = ctx.new_page(),ctx.new_page()
++    for page in (a,b):
++        page.goto(url)
++        page.locator("#view").get_by_text("طفل جديد", exact=False).first.wait_for()
++        page.evaluate("""()=>{ARST.Sync.kick=()=>{};window.calls=0;
++            ARST.Sync.transport={post:async()=>{window.calls++;throw Error("network")}}}""")
++    a.evaluate("""async()=>{
++        const {Repo:R,Sync:S,U}=ARST;
++        await S.pair({url:'https://a.invalid',token:'dummy',centerId:'lab'});
++        await R.saveChild({id:'fixture',name:'وهمي'},{isNew:true});
++        await R.saveSession({id:'tabs',childId:'fixture',nonce:'tabs',date:U.today(),activities:[]},{isNew:true});
++        await R.setDeleted('sessions','tabs',true,'session')
++    }""")
++    b.evaluate("""async()=>{await ARST.Sync.pair({url:'https://b.invalid',token:'dummy2',centerId:'lab'})}""")
++    checks = a.evaluate("""async()=>{
++        const {Repo:R,Sync:S,DB}=ARST;
++        const switched=(await DB.get('meta','sync')).v.url==='https://b.invalid';
++        await S.run(true).catch(()=>{});
++        let blocked=false;
++        try{await R.purge('sessions','tabs','session')}catch(e){blocked=e.code==='DELETE_NOT_CONFIRMED'}
++        return {switched,blocked,held:!!(await DB.get('sessions','tabs'))?.del,noSend:window.calls===0}
++    }""")
++    print(json.dumps(dict(sha256=hashlib.sha256(html).hexdigest(),checks=checks)))
++    browser.close()
++    sys.exit(int(not all(checks.values())))

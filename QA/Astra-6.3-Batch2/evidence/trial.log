@@ -1,0 +1,26 @@
+PASS load
+PASS CSP
+PASS storage
+PASS no remote fonts in app or report templates
+PASS no pairing form
+PASS Egyptian text waits for review
+PASS only reviewed text appended
+PASS pair API refuses and writes nothing
+PASS stale pairing ignored
+PASS no cloud speech fallback
+PASS pair link cleared
+PASS zero external requests
+PASS no JS errors
+PASS load
+PASS CSP
+PASS storage
+PASS no remote fonts in app or report templates
+PASS no pairing form
+PASS Egyptian text waits for review
+PASS only reviewed text appended
+PASS pair API refuses and writes nothing
+PASS stale pairing ignored
+PASS no cloud speech fallback
+PASS pair link cleared
+PASS zero external requests
+PASS no JS errors

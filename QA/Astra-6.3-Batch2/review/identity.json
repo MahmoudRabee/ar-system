@@ -1,0 +1,139 @@
+{
+  "commit": "0f1fc9d7f4cfcbe3ac0dd7b777e746b8a5f922bb",
+  "parent": "b4628070944c23e509938a797b18f39ef0b5d5b6",
+  "tree": "b461f7a629fb7cafe0aad794e75b17a93d22a8e8",
+  "assessment": "App1-Sensory-Assessment/Sensory-Assessment-Treatment-Planning-v9.1.0.html",
+  "pin": "82c63fa89cabfb058debe2413131fae12b13d300ab5ebb6c93a2389a014fa0af",
+  "release": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+  "trial": "b9dff5c1de4a21ac0f34fba6acd87f373b3c79be8b2c9f8a6ffb97a638ba9ce5",
+  "gas": "c6b3869d363574bef85cc88beceb74df12d6e732618358bb6dcf311c66b9435d",
+  "sourceFiles": {
+    ".github/workflows/trial.yml": "aba504cc510841995ac0fe185abc1ccd6ad41b89e30fe8669a84379ca0f2ce91",
+    "App2/source/assets.json": "5806da7271ee1849064eafbd8e8d19968846a694344ad51f7bc2c3f62056e629",
+    "App2/source/build.py": "f48ead1fedacb72579a33cc353b73cc02f1fc7b3be2de047357198d4e2a3c6e0",
+    "App2/source/src/core.js": "9076dd4bbeaa5ad51bd42b417341ea587c78210b3095cf7ddd5e99984844f098",
+    "App2/source/src/reports.js": "fad70372e22c059c2e8a27122932afa16f5aac03c72e74869f38ef31887fca93",
+    "App2/source/src/styles.css": "a6c1e020982367e939ae10fa9ddf7511ff130f865f2286f05e269ffa4328dbaf",
+    "App2/source/src/sync.js": "77911a86d7dde8d80b554692946fda4bb97100054a0c5208973d64cffc3469fa",
+    "App2/source/src/ui1.js": "4110f02e223c09cf6153a7a9cea890927c9f49fd26ef10d76e9f425b578b9760",
+    "App2/source/src/ui2.js": "65abd1eec8ec098b7d1ac466a2507a15bbc1620996fd7f2147e96f5731ef504f",
+    "App2/source/src/voice.js": "1b45455da4c495e1ce17345564e5a951e14675fa5f6944e5f618262908e0724e",
+    "App3/apps-script-c3/Code.gs": "c6b3869d363574bef85cc88beceb74df12d6e732618358bb6dcf311c66b9435d",
+    "tests/c3/test_gas_c3.js": "44c495a6fa3be6ad9ad446ac4ee7dc9d592e0bde51c39ba5889dcf9f0a761673",
+    "tests/c31/test_c31.py": "b13c781349cdc9cbb7d10eac84d97ff441432473d546b094cf47417c8e0092f2",
+    "tests/check_trial.py": "e7e94592367ef8a12fdf87f3220c34c7a25301ee96c8d4849ba7615dfc92414b",
+    "tests/expectations/c31.md": "fea6bbfc6557da5e2e9cfc81de7227cd74c2cbcd833e91e178168037884a9e4b",
+    "tests/lab/harness/gas_mock.js": "9b9d115a610a71dac572b59bc2049801c259cd750e10bd6beaa90da16cd05177",
+    "tests/observe_sync.py": "7533c7321eb15be52bc5086002103f81e0faac6a722fc2a73b64b9704c0e4de6",
+    "tests/qa_export.py": "edbc3fbbc85f7bb0b56003c732c4df894fd234e5dba05c8f5c14daef170795c4",
+    "tests/run_c31_local.py": "c1432b0c60f3765e2a848222fa3760096e44638486934fb05e14b52d4b2ad854",
+    "tests/test_batch2_boundaries.py": "10a0f78bad11403dcdf30aef7a626cb549e3a024bf50fd72aaa4972d5e311c8a",
+    "tests/test_batch2_recovery.py": "e4f442eadc1a24835ed7aecaf8041bdfa4d2f6a1d619943ddd4ff927ad6be620",
+    "tests/test_delete_ack.py": "ebb52a01cd2874968955e2b5498edc1e630a0cfb9240ad38ab9339f83f1cd6cf",
+    "tests/test_delete_reconcile.py": "50c09ba8a2dae9c8c2fddd97a0068bbd85e70d922c6a7a43853a1e7053e6a1dd",
+    "tests/test_qa_export.py": "bc3c39bb1d13ebc7313b37b69c0d04e54d8c2b63220196058d5e85ae99e565af",
+    "tests/test_source_pin.py": "ae01b7e52ccb14342e91c68cdc4b8a4230afa703e8bdcf5de8f330c1864d4fc4",
+    "tests/test_two_tabs.py": "44ed8de296fa5d322da6227292794dd99c4d7bfff6e1f7cd2d85ee86a9c1f653"
+  },
+  "shards": [
+    {
+      "path": "evidence/g1.json",
+      "release": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "rawSha256": "c1fc74e4b2563c65ab36800e6ebb7501808b5a07a12e3248b83e6e57ab2a97c8",
+      "publicSha256": "025b0d8bd220de0dedee2c1bcfaed5425040cbcac520a3a616a1608b91ea44b7",
+      "started": "2026-12-19 20:06:03",
+      "finished": "2026-12-19 20:08:42"
+    },
+    {
+      "path": "evidence/g2.json",
+      "release": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "rawSha256": "e7bfb7fb523a76878911d08349a7af43db98c51efd0c06d69abbf23b423623f2",
+      "publicSha256": "42e211c0308fbd16ca6bd491565786bea827c5e5146c965f4ab57e8aa08480db",
+      "started": "2026-12-19 20:06:03",
+      "finished": "2026-12-19 20:08:22"
+    },
+    {
+      "path": "evidence/g3.json",
+      "release": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "rawSha256": "fa6e48f5e6091e2c6b3befbf0ab30308768015bcf054968adde16f867444ab63",
+      "publicSha256": "334975c5523c79f11a8323ab2bf51a787076341759e02a069547309bd6559cd1",
+      "started": "2026-12-19 20:06:03",
+      "finished": "2026-12-19 20:08:56"
+    },
+    {
+      "path": "evidence/g4.json",
+      "release": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "rawSha256": "54f57b2f8b6dff4405bb8b47abf82574c6f6e0ddd99d0884892f106f805aa521",
+      "publicSha256": "8328498289085945671ec288e3e77c758cbcf3aaed51c0ee9abcb766040aa1e4",
+      "started": "2026-12-19 20:06:03",
+      "finished": "2026-12-19 20:08:46"
+    }
+  ],
+  "runs": [
+    {
+      "test": "tests/test_delete_ack.py",
+      "testSha256": "ebb52a01cd2874968955e2b5498edc1e630a0cfb9240ad38ab9339f83f1cd6cf",
+      "channel": "release",
+      "build": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "evidence": "evidence/ack.log",
+      "sha256": "b3923fb89534ecc984e2bbf163d19c279a64681bc4d7a1a9f88a48f562211ab4"
+    },
+    {
+      "test": "tests/test_two_tabs.py",
+      "testSha256": "44ed8de296fa5d322da6227292794dd99c4d7bfff6e1f7cd2d85ee86a9c1f653",
+      "channel": "release",
+      "build": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "evidence": "evidence/tabs.log",
+      "sha256": "4e1a4296ebbf3243fc845a8c059333738b93a9a2978fb716a302e569024d7134"
+    },
+    {
+      "test": "tests/test_delete_reconcile.py",
+      "testSha256": "50c09ba8a2dae9c8c2fddd97a0068bbd85e70d922c6a7a43853a1e7053e6a1dd",
+      "channel": "release",
+      "build": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "evidence": "evidence/reconcile.log",
+      "sha256": "0a2b19fd398efa192143f60928cef54fdee0c33dad1211c930805e173c40b17a"
+    },
+    {
+      "test": "tests/test_batch2_recovery.py",
+      "testSha256": "e4f442eadc1a24835ed7aecaf8041bdfa4d2f6a1d619943ddd4ff927ad6be620",
+      "channel": "release",
+      "build": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "evidence": "evidence/recovery.json",
+      "sha256": "a5a1c6cfd5005a837844df845c31e21e97cfa7bb87f85c38d5f6fc2272a27413"
+    },
+    {
+      "test": "tests/c3/test_gas_c3.js",
+      "testSha256": "44c495a6fa3be6ad9ad446ac4ee7dc9d592e0bde51c39ba5889dcf9f0a761673",
+      "channel": "gas",
+      "build": "c6b3869d363574bef85cc88beceb74df12d6e732618358bb6dcf311c66b9435d",
+      "evidence": "evidence/gas.json",
+      "sha256": "3855e392e4e349f2fdbea51cb5fe6ca6c293ae3d735dc5b8c659b0159adab87b"
+    },
+    {
+      "test": "tests/test_batch2_boundaries.py",
+      "testSha256": "10a0f78bad11403dcdf30aef7a626cb549e3a024bf50fd72aaa4972d5e311c8a",
+      "channel": "trial",
+      "build": "b9dff5c1de4a21ac0f34fba6acd87f373b3c79be8b2c9f8a6ffb97a638ba9ce5",
+      "evidence": "evidence/boundary.log",
+      "sha256": "8178112325d1791531b31f87a63438f2101f5a6953f6b71c8660742265d42c8e"
+    },
+    {
+      "test": "tests/check_trial.py",
+      "testSha256": "e7e94592367ef8a12fdf87f3220c34c7a25301ee96c8d4849ba7615dfc92414b",
+      "channel": "trial",
+      "build": "b9dff5c1de4a21ac0f34fba6acd87f373b3c79be8b2c9f8a6ffb97a638ba9ce5",
+      "evidence": "evidence/trial.log",
+      "sha256": "8c8e589a5d7f36fdc8e6727a594586dcc72177af4b290e4f3023fa59bc8dffc1"
+    },
+    {
+      "test": "tests/c31/test_c31.py",
+      "testSha256": "b13c781349cdc9cbb7d10eac84d97ff441432473d546b094cf47417c8e0092f2",
+      "channel": "release",
+      "build": "ec55301400b510e1edecd4b2de609bce6438906468ed68b19641896bda96bad6",
+      "evidence": "evidence/summary.json",
+      "sha256": "ed6b57b18246f3922c25d8300d16f51c4bdbc369c095d63377eecd0c3f551783"
+    }
+  ],
+  "rawGasSha256": "08930acb23cff3be5a479a797888f06b7ced67de61e098f67d7e7514a76aa736"
+}

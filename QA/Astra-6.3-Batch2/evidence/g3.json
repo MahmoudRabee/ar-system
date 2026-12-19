@@ -1,0 +1,58 @@
+{
+  "G11": {
+    "ok": true,
+    "checks": {
+      "four_states": true,
+      "F1": true,
+      "F2": true,
+      "T1": true,
+      "T1b": true
+    }
+  },
+  "G12": {
+    "ok": true,
+    "checks": {
+      "B_diverged": true,
+      "banner_cloud_before": true,
+      "stayed_on_home": true,
+      "line_in_place": true,
+      "banner_in_place": true,
+      "A_diverged": true,
+      "card_all_before": true,
+      "stayed_on_settings": true,
+      "card_in_place": true,
+      "note_in_place": true
+    }
+  },
+  "G13": {
+    "ok": true,
+    "checks": {
+      "A_diverged": true,
+      "opened_on_child_page": true,
+      "toast_hook_early": true,
+      "T3_first_run": true,
+      "F1": true,
+      "F2": true
+    }
+  },
+  "G14": {
+    "ok": true,
+    "checks": {
+      "T1_success": true,
+      "delivered": true,
+      "T2c_after_send_now": true,
+      "not_quiet": true
+    }
+  },
+  "G15": {
+    "ok": true,
+    "checks": {
+      "A_diverged": true,
+      "card_all_before": true,
+      "focus_set": true,
+      "stayed_on_settings": true,
+      "card_in_place_focused": true,
+      "focus_kept": true
+    }
+  }
+}

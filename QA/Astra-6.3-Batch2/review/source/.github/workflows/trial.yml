@@ -1,0 +1,79 @@
+name: Trial Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Reject unapproved assessment source
+        run: python tests/test_source_pin.py
+      - name: Build isolated trial
+        env:
+          AR_CHANNEL: trial
+        run: |
+          python App2/source/build.py
+          mkdir site
+          cp App2/source/dist-trial/AR-Session-Tracker-TRIAL.html site/index.html
+          sha256sum site/index.html
+      - name: Test C3 sheet in local emulator
+        run: |
+          node tests/c3/test_gas_c3.js App3/apps-script-c3 results.json
+          node -e "const r=require('./results.json'); if(r.total<12 || r.passed!==r.total) process.exit(1)"
+      - name: Test trial in Chrome
+        run: |
+          python -m pip install playwright==1.55.0
+          python tests/check_trial.py
+      - name: Test QA allowlist
+        run: python tests/test_qa_export.py
+      - name: Test sync and deletion on a separate local build
+        env:
+          AR_CHANNEL: release
+        run: |
+          python App2/source/build.py
+          python tests/test_delete_ack.py App2/source/dist/AR-Session-Tracker.html
+          python tests/test_two_tabs.py App2/source/dist/AR-Session-Tracker.html
+          python tests/test_delete_reconcile.py App2/source/dist/AR-Session-Tracker.html
+          python tests/test_batch2_recovery.py App2/source/dist/AR-Session-Tracker.html recovery.json
+          python tests/test_batch2_boundaries.py site/index.html
+          python tests/run_c31_local.py
+      - name: Confirm artifact contains only the tested trial
+        run: |
+          test "$(find site -mindepth 1 -print)" = "site/index.html"
+          cmp site/index.html App2/source/dist-trial/AR-Session-Tracker-TRIAL.html
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

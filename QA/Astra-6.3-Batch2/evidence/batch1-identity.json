@@ -1,0 +1,94 @@
+{
+  "base": "93664dac906366f326f43e68d8c45aa42c988531",
+  "dev": "b4628070944c23e509938a797b18f39ef0b5d5b6",
+  "docs": "36ac237ebf81a5d4e0973b0be9bfdcf0c145b641",
+  "qa": "baa9cc6ebc01c4975e617a794442ba9013788049",
+  "tree": "8965b7ed77985fb40029c6b1eed93c17468666aa",
+  "patch": "0bf612a5c5e00d6721f9e76be0643c264c8555d539e4353b8e532fdea3d26bd1",
+  "changes": [
+    ".github/workflows/trial.yml",
+    "App2/source/build.py",
+    "App2/source/src/core.js",
+    "App2/source/src/reports.js",
+    "App2/source/src/sync.js",
+    "App2/source/src/ui2.js",
+    "App2/source/src/voice.js",
+    "engineering/ASTRA-PLAN.md",
+    "engineering/DECISIONS.md",
+    "tests/check_trial.py",
+    "tests/observe_sync.py",
+    "tests/qa_export.py",
+    "tests/run_c31_local.py",
+    "tests/test_delete_ack.py",
+    "tests/test_qa_export.py",
+    "tests/test_source_pin.py"
+  ],
+  "runs": [
+    {
+      "file": "baseline",
+      "original": "ad918576affe10b49c139bf782d0607ec4826cd229b4923327cd91e7edc7155e",
+      "originalAvailable": true,
+      "delivered": "a3f249df9fd14830fd5f080ddae0610d84c6748fe04f0aa672b5acfb6680dc5f",
+      "build": "26d6d6fccb79b27bf6b30fd6725a0abd336be8a458342ff24bde7dc2ccda766a",
+      "redactionReproduced": true
+    },
+    {
+      "file": "candidate1",
+      "original": "1e6a376a7f70fccbd7ae08ec8b4b46a0419acbc8867c5d4572f9953e6170d4f7",
+      "originalAvailable": true,
+      "delivered": "1e6a376a7f70fccbd7ae08ec8b4b46a0419acbc8867c5d4572f9953e6170d4f7",
+      "build": "7fdbb168de973c05062639e9fef9dbbd3cea264be915683889d32de7feba4a56",
+      "redactionReproduced": true
+    },
+    {
+      "file": "candidate2",
+      "original": "e617c495c7f530c040e485798b085ad389d8da4acedcf0a12eb6f121ab104dac",
+      "originalAvailable": true,
+      "delivered": "e617c495c7f530c040e485798b085ad389d8da4acedcf0a12eb6f121ab104dac",
+      "build": "7fdbb168de973c05062639e9fef9dbbd3cea264be915683889d32de7feba4a56",
+      "redactionReproduced": true
+    },
+    {
+      "file": "candidate3",
+      "original": "0503603af80fecfa646f0bea0cff0a9bcd39cad896fb2b32ce8a67537c882444",
+      "originalAvailable": true,
+      "delivered": "117a4aa543649393158abc7dd4dc7986c5b10cb3cc4696d9203fb8e5229f41f4",
+      "build": "7fdbb168de973c05062639e9fef9dbbd3cea264be915683889d32de7feba4a56",
+      "redactionReproduced": true
+    },
+    {
+      "file": "final1",
+      "original": "6f08b80b6f9f605d589b195fc9a7ddcc9c9d85620cbb6b7bca096e80c8404c07",
+      "originalAvailable": true,
+      "delivered": "6f08b80b6f9f605d589b195fc9a7ddcc9c9d85620cbb6b7bca096e80c8404c07",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "redactionReproduced": true
+    },
+    {
+      "file": "final2",
+      "original": "aa595f53f3e6968bcf7b34876d23c5f2f01ca3bf4ef3b8c3a7c66b09b069eca2",
+      "originalAvailable": true,
+      "delivered": "aa595f53f3e6968bcf7b34876d23c5f2f01ca3bf4ef3b8c3a7c66b09b069eca2",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "redactionReproduced": true
+    },
+    {
+      "file": "final3",
+      "original": "38a681345137d3d713b243d1258e589e11ef16ff70f382fbb41eb7443b121fa8",
+      "originalAvailable": true,
+      "delivered": "38a681345137d3d713b243d1258e589e11ef16ff70f382fbb41eb7443b121fa8",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "redactionReproduced": true
+    },
+    {
+      "file": "final4",
+      "original": "27cb3d91299b58bc984097bff26da433aef2cd5f086ca8f05eefc2131a541a9b",
+      "originalAvailable": true,
+      "delivered": "a74ac8de58002e245f95559e195ef5779c9d60615ca90e489d0aa7d49aa1f847",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "redactionReproduced": true
+    }
+  ],
+  "trial": "e5e4ce0ee9e6c834d0a1253875a6770f36761a41d6ef82848380b136fa672dfe",
+  "release": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687"
+}
