@@ -38,6 +38,29 @@ def check(origin):
             page.evaluate("ARST.UI.go('#/settings')")
             page.wait_for_selector("#voiceCard", state="attached")
             expect("no pairing form", page.locator("#syncCode,[data-a=syncPair]").count() == 0)
+            # Local ASR simulation only. Never access the microphone.
+            page.evaluate("""async()=>{
+              const V=ARST.Voice;
+              V.Rec=()=>class FakeRecognition {
+                constructor(){this.processLocally=false}
+                start(){
+                  if(!this.processLocally || this.lang!=='ar-EG')throw Error('local ar-EG required');
+                  this.onstart();
+                  const row=[{transcript:'نص للتجربة'}];row.isFinal=true;
+                  this.onresult({resultIndex:0,results:[row]});this.onend();
+                }
+              };
+              V.cfg=()=>({mode:'local',lang:'ar-EG'});
+              V.local=async()=> 'available';
+              const t=document.createElement('textarea');t.id='testNote';document.body.appendChild(t);
+              await V.open(t,'تجربة');
+            }""")
+            page.locator("#vStart").click(timeout=5000)
+            expect("Egyptian text waits for review", page.locator("#vText").input_value()=="نص للتجربة"
+                   and not page.locator("#testNote").input_value())
+            page.locator("#vText").fill("نص بعد المراجعة")
+            page.locator("#vAdd").click()
+            expect("only reviewed text appended", page.locator("#testNote").input_value()=="نص بعد المراجعة")
             info = page.evaluate("""async()=>{
               const {Sync:S,Meta:M,Voice:V}=ARST;
               const u='https://script.google.com/macros/s/FAKE_LOCAL_TEST/exec';
