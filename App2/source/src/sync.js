@@ -22,6 +22,7 @@ const Transport={
     URL_RE:/^https:\/\/script\.google\.com\/macros\/s\/[\w-]{10,}\/exec$/,
     /* text/plain = طلب «بسيط» (من غير preflight) — ده الشكل اللي Apps Script بيقبله، والرد بيعدّي بتحويلة 302 لـ googleusercontent */
     async post(url,body,timeout){
+    if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
       const ctl=typeof AbortController!=="undefined"?new AbortController():null,t=setTimeout(()=>ctl&&ctl.abort(),timeout||30000);
       let r,txt;
       try{r=await fetch(url,{method:"POST",body:JSON.stringify(body),headers:{"Content-Type":"text/plain;charset=utf-8"},redirect:"follow",cache:"no-store",credentials:"omit",signal:ctl?ctl.signal:undefined});txt=await r.text()}
@@ -38,7 +39,7 @@ const Sync={
   FORMAT:"ar.session-sync",V:1,BATCH:20,TIMEOUT:30000,BACKOFF:[15,30,60,120,300],HEARTBEAT:10*60e3,
   acks:new Map(),bad:new Set(),pending:0,issues:{rejected:0,unconfirmed:0},timer:null,running:false,again:false,fails:0,scope:"",lastSaved:null,lastPing:0,_inited:false,revs:new Map(),revsLoaded:false,ready:false,seen:null,quiet:false,MAXMISS:3,VERIFY:50,
   transport:Transport.google,
-  cfg(){return Meta.get("sync",null)},
+  cfg(){return APP.channel==="release"?Meta.get("sync",null):null},
   on(){const c=this.cfg();return !!(c&&c.enabled&&c.url&&c.token)},
   st(){try{return JSON.parse(localStorage.getItem("arst_sync_state")||"{}")}catch(e){return {}}},
   setSt(o){const s=Object.assign(this.st(),o);try{localStorage.setItem("arst_sync_state",JSON.stringify(s))}catch(e){}return s},
@@ -53,6 +54,7 @@ const Sync={
   },
   async scopeOf(url){return "u"+(await U.sha256(String(url||""))).slice(0,12)},
   async pair(info){
+    if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
     const prev=this.cfg(),c={enabled:true,url:info.url,token:info.token,centerId:info.centerId,centerName:info.centerName,specialist:info.specialist,sheet:info.sheet,owner:info.owner,pairingId:info.pairingId,
       pairedAt:U.now(),sendNames:prev&&prev.url===info.url&&prev.sendNames===false?false:true};
     await Meta.set("sync",c);this.scope=await this.scopeOf(c.url);this.fails=0;
@@ -226,6 +228,7 @@ const Sync={
     if(this.pending>this.bad.size)this.kick(err?(err.retryAfter?err.retryAfter*1000:this.BACKOFF[Math.min(this.fails-1,this.BACKOFF.length-1)]*1000):5000);
   },
   async send(kind,sessions,verify){
+    if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
     const cfg=this.cfg();this.setSt({lastTryAt:U.now()});
     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
     const pre=new Map(),oldT=new Map();
@@ -367,6 +370,7 @@ const Sync={
   noteText(){if(!this.revsLoaded)return "⏳ بنراجع حالة الجلسات على الجهاز، ومعاد التذكير بيتحدد أول ما نخلص."; /* (C3.1 r4) مش فشل */return this.healthy()?"☁️ طول ما الجلسات بتوصل للمشرف من غير مشاكل، التذكير بيبقى كل 7 أيام أو 50 تغيير على الأقل."
     :"⚠️ فيه جلسات مش واصلة للمشرف أو الاتصال بالشيت فاشل دلوقتي، فالتذكير ماشي على الإعداد اللي هنا. أول ما ده يتحل، بيبقى كل 7 أيام أو 50 تغيير على الأقل."},
   settingsCard(){
+    if(APP.channel!=="release")return '<div class="card"><p>نسخة تجريبية معزولة. الربط بالمشرف غير متاح.</p></div>';
     const c=this.cfg();
     if(!c||!c.enabled)return '<div class="card" id="syncCard"><h2>☁️ الربط مع المشرف (متابعة لحظية)</h2>'
       +'<p class="muted">لما الجهاز يتربط، كل جلسة بتتحفظ هنا الأول وبعدين بتتبعت تلقائياً لشيت المشرف — والمشرف يشوفها لحظياً في المركزين. لو النت قاطع، الجلسات بتستنى على الجهاز وتتبعت لوحدها.</p>'
@@ -391,6 +395,11 @@ const Sync={
 
 /* ---------------- شاشة الربط (#/pair/<الكود>) — من رابط أو QR أو لصق الكود ---------------- */
 Views.pair=async(v,[code])=>{
+  if(APP.channel!=="release"){
+    history.replaceState(null,"","#/settings");
+    UI.toast("الربط غير متاح في النسخة التجريبية.","warn");
+    return UI.render()
+  }
   let info;try{info=Sync.decode(code||"")}catch(e){v.innerHTML='<div class="card"><h1>🔗 ربط بالمشرف</h1><p class="err">'+E(e.message)+'</p><a class="btn" href="#/settings">الإعدادات</a></div>';return}
   const cur=Sync.cfg(),same=cur&&cur.enabled&&cur.url===info.url&&cur.token===info.token;
   v.innerHTML='<div class="card pairc"><h1>🔗 ربط الجهاز بالمشرف</h1><p>بعد الربط، كل جلسة بتسجلها هتتحفظ على الجهاز الأول وبعدين تتبعت تلقائياً لشيت المشرف.</p>'

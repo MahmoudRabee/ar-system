@@ -42,7 +42,8 @@ const Reports={
   end(){return '<div class="arend"><img src="'+this.uri("mark")+'" alt=""><span>'+E(APP.sig)+'  ·  '+E(APP.ip)+'</span></div>'},
   doc(title,body,o){this.ts=this.ts||this.stamp();
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+E(title)+'</title>'
-     +'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Montserrat:wght@500;600&display=swap" rel="stylesheet"><style>'+this.css(o)+'</style></head><body>'
+     +AR_REPORT_FONT
+     +'<style>'+this.css(o)+'</style></head><body>'
      +'<img class="arwm" src="'+this.uri("mark")+'" alt="" aria-hidden="true"><div class="doc">'+body+'</div><div class="screenfoot">'+E(this.footLine())+'</div></body></html>'},
   /* معاينة داخل التطبيق + طباعة/حفظ PDF */
   show(title,html){this.last={title,html};this.ts="";

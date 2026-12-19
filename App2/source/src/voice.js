@@ -24,7 +24,20 @@ const Voice={
     "language-not-supported":"اللغة دي مش مدعومة في تحويل الكلام هنا. جرّب لغة تانية من الإعدادات.",
     "phrases-not-supported":"خاصية العبارات مش مدعومة هنا."},
   /* أول مرة: إفصاح وموافقة. بيرجّع "local" أو "online" أو null */
-  async consent(lang){const c=this.cfg();if(c.mode)return c.mode;
+  async consent(lang){
+    const c=this.cfg();
+    if(APP.channel!=="release"){
+      if(await this.local(lang)!=="available"){
+        UI.modal({title:"الإملاء المحلي",body:"<p>النسخة التجريبية بتستخدم حزمة لغة مثبتة على الجهاز فقط. التحويل السحابي غير متاح.</p>"});
+        return null
+      }
+      if(c.mode==="local")return "local";
+      const choice=await UI.modal({title:"إملاء على الجهاز",body:"<p>راجع النص قبل إضافته. التطبيق لا يحفظ الصوت.</p>",
+        buttons:[{v:"local",t:"على الجهاز فقط"},{v:null,t:"رجوع"}]});
+      if(choice!=="local")return null;
+      await this.setCfg({mode:"local",at:U.now()});return "local"
+    }
+    if(c.mode)return c.mode;
     const st=await this.local(lang),v=this.vendor(),onDevice=st==="available";
     const r=await UI.modal({title:"🎤 الإملاء الصوتي — قبل أول استخدام",wide:true,body:
       '<p>الإملاء بيحوّل كلامك لنص في خانة الملاحظات. التطبيق نفسه <b>ما بيسجّلش ولا بيحفظ أي صوت</b>، وبيحفظ النص بس بعد ما تراجعه وتدوس «إضافة».</p>'
@@ -39,6 +52,7 @@ const Voice={
     if(!this.supported()){UI.modal({title:"🎤 الإملاء مش متاح في المتصفح ده",body:'<p>المتصفح ده مفيهوش خدمة تحويل الكلام لنص.</p><p>البديل: ميكروفون الكيبورد بتاع الموبايل (زي Gboard على أندرويد أو الكيبورد على iPhone) بيكتب في أي خانة ملاحظات هنا. الكيبورد بيستخدم خدمة الشركة بتاعته، فنفس النصيحة: ما تقولش بيانات تعرّف بالطفل.</p>'});return}
     const c=this.cfg(),lang=c.lang||"ar-EG",mode=await this.consent(lang);if(!mode)return;
     let st=await this.local(lang);
+    if(APP.channel!=="release"&&st!=="available")return;
     if(mode==="local"&&st!=="available"){
       const R=this.Rec(),canInstall=st==="downloadable"&&typeof R.install==="function";
       const r=await UI.modal({title:"🎤 التحويل على الجهاز مش جاهز",body:'<p>اخترت «على الجهاز بس»، وحزمة اللغة '+(canInstall?'مش متنزّلة لسه. التنزيل بيحصل مرة واحدة من '+E(this.vendor())+' (محتاج إنترنت)، وبعدها التحويل بيشتغل من غير إنترنت.':'مش متاحة في المتصفح ده.')+'</p><p class="muted small">تقدر تغيّر اختيارك لـ «أونلاين» من الإعدادات، أو تستخدم ميكروفون الكيبورد.</p>',
@@ -66,7 +80,7 @@ const Voice={
       bind:(m,close)=>{const $=s=>m.querySelector(s),txt=$("#vText"),stat=$("#vStatus"),inter=$("#vInterim");
         const set=(s,cls)=>{stat.textContent=s;stat.className="vstat "+(cls||"")};
         const ui=on=>{running=on;$("#vStart").hidden=on;$("#vStop").hidden=!on};
-        const start=()=>{try{rec=new R();rec.lang=lang;rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;if(useLocal)rec.processLocally=true}catch(e){set("تعذّر تشغيل الإملاء: "+(e.message||e),"bad");return}
+        const start=()=>{try{rec=new R();rec.lang=lang;rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;if(useLocal){if(!("processLocally" in rec))throw Error("التعرف المحلي غير متاح");rec.processLocally=true;if(!rec.processLocally)throw Error("التعرف المحلي غير متاح")}}catch(e){set("تعذّر تشغيل الإملاء: "+(e.message||e),"bad");return}
           final=txt.value;
           rec.onstart=()=>{ui(true);set("بيسمع… اتكلم","on")};
           rec.onresult=ev=>{let it="";for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i],t=r[0]&&r[0].transcript||"";
@@ -102,7 +116,7 @@ Act.voiceReset=async()=>{await Voice.setCfg({mode:"",at:""});UI.toast("✓ ال�
   const ST={available:"متاح على الجهاز",downloadable:"ممكن تنزيله على الجهاز (مرة واحدة، محتاج إنترنت)",downloading:"بيتنزّل دلوقتي",unavailable:"مش متاح على الجهاز",unknown:"المتصفح ما بيقولش"};
   const card=document.createElement("div");card.className="card";card.id="voiceCard";
   card.innerHTML='<h2>🎤 الإملاء الصوتي</h2>'+(!sup?'<p>المتصفح ده مفيهوش خدمة تحويل الكلام لنص. البديل: ميكروفون الكيبورد بتاع الموبايل.</p>'
-    :'<table class="t kv"><tr><td>القرار</td><td>'+(c.mode==="local"?"🔒 على الجهاز بس":c.mode==="online"?"🌐 أونلاين عند "+E(c.vendor||Voice.vendor())+" (بموافقتك "+E(U.fmtDT(c.at))+")":"لسه ما اتسألتش")+'</td></tr>'
+    :'<table class="t kv"><tr><td>القرار</td><td>'+(APP.channel!=="release"?"محلي فقط في النسخة التجريبية":c.mode==="local"?"🔒 على الجهاز بس":c.mode==="online"?"🌐 أونلاين عند "+E(c.vendor||Voice.vendor())+" (بموافقتك "+E(U.fmtDT(c.at))+")":"لسه ما اتسألتش")+'</td></tr>'
     +'<tr><td>التحويل على الجهاز</td><td>'+E(ST[st]||st)+'</td></tr><tr><td>الصوت</td><td>التطبيق ما بيسجّلش ولا بيحفظ أي صوت — النص بس بعد مراجعتك</td></tr></table>'
     +'<label class="f">لغة الإملاء<select id="vLang">'+Voice.LANGS.map(([k,t])=>'<option value="'+k+'"'+((c.lang||"ar-EG")===k?" selected":"")+'>'+E(t)+'</option>').join("")+'</select></label>'
     +(c.mode?'<button class="btn sm ghost" data-a="voiceReset">مسح الموافقة (هتتسأل تاني)</button>':''));

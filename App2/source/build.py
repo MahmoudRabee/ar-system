@@ -14,19 +14,21 @@ DIST = os.path.join(ROOT, "dist" if CHANNEL == "release" else "dist-" + CHANNEL)
 ISOLATE = [('name:"ar_session_tracker",version:2', 'name:"ar_session_tracker__%s",version:2'),
            ('BroadcastChannel("ar-session-tracker")', 'BroadcastChannel("ar-session-tracker__%s")'),
            ('"arst_', '"arst%s_'), ('"ar-session-sync"', '"ar-session-sync__%s"'), ('channel:"release"', 'channel:"%s"')]
-def _app1_default():
-    d = os.path.join(ROOT, "..", "..", "App1-Sensory-Assessment")
-    import glob
-    c = sorted(glob.glob(os.path.join(d, "Sensory-Assessment-Treatment-Planning-v*.html")), key=lambda p: [int(x) for x in re.findall(r"v(\d+)\.(\d+)\.(\d+)", p)[-1]])
-    return c[-1] if c else os.path.join(d, "Sensory-Assessment-Treatment-Planning-v9.0.0.html")
-APP1 = os.environ.get("AR_APP1") or _app1_default()
+APP1_SHA256 = "82c63fa89cabfb058debe2413131fae12b13d300ab5ebb6c93a2389a014fa0af"
+APP1 = os.environ.get("AR_APP1") or os.path.join(
+    ROOT, "..", "..", "App1-Sensory-Assessment",
+    "Sensory-Assessment-Treatment-Planning-v9.1.0.html")
 ASSETS = os.path.join(ROOT, "assets.json")
 DEPLOY_ICONS = os.path.join(ROOT, "..", "hosting")
 
 def read(p): return open(p, encoding="utf-8").read()
 
 def sensory_json():
-    s = read(APP1)
+    with open(APP1, "rb") as src:
+        raw = src.read()
+    if hashlib.sha256(raw).hexdigest() != APP1_SHA256:
+        raise ValueError("APP1_SHA256_MISMATCH: expected approved App1 9.1.0")
+    s = raw.decode("utf-8").replace("\r\n", "\n")
     m1 = re.search(r"const EX_TAGS=(\[.*?\]);\n", s)
     m2 = re.search(r"const EXLIB=(\[\[.*?\]\]);\n", s)
     m3 = re.search(r"const STAGES=(\[[\s\S]*?\]);\n", s)
@@ -51,10 +53,16 @@ def build():
         assert not any('"ar_session_tracker"' in x or 'name:"ar_session_tracker",' in x for x in js)
     app = re.search(r'const APP=\{name:"([^"]+)",version:"([^"]+)",build:"([^"]+)",updated:"([^"]+)"', js[0])
     name, ver, bld, upd = app.groups()
+    font_links = '''<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Montserrat:wght@500;600;700&amp;display=swap" rel="stylesheet">
+'''
+    report_font = font_links.splitlines()[1]
     csp = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
            "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; "
            "manifest-src 'self'; frame-src 'self' blob: data: about:; object-src 'none'; base-uri 'none'; form-action 'none'")
     if CHANNEL != "release":   # نسخة تجريبية: مفيش أي اتصال بالشبكة (ولا ربط بشيت حقيقي)
+        font_links = report_font = ""
+        csp = csp.replace(" https://fonts.googleapis.com", "").replace(" https://fonts.gstatic.com", "")
         csp = csp.replace("connect-src 'self' https://script.google.com https://script.googleusercontent.com", "connect-src 'none'")
         assert "connect-src 'none'" in csp
     nav = [("#/", "home", "🏠", "الأطفال"), ("#/day", "day", "📅", "اليوم"), ("#/month", "month", "🗓️", "الشهر"), ("#/records", "records", "🔎", "السجلات"), ("#/more", "more", "☰", "المزيد")]
@@ -77,9 +85,7 @@ def build():
 <meta name="apple-mobile-web-app-title" content="AR Sessions">
 <title>{"[" + CHANNEL.upper() + "] " if CHANNEL != "release" else ""}{name} — متابعة الجلسات</title>
 <link rel="icon" type="image/png" href="data:image/png;base64,{a["fav"]}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Montserrat:wght@500;600;700&amp;display=swap" rel="stylesheet">
-<style>
+{font_links}<style>
 {css}
 </style>
 </head>
@@ -99,6 +105,7 @@ def build():
 <div id="toasts" aria-live="polite"></div>
 <script>
 "use strict";
+const AR_REPORT_FONT={json.dumps(report_font)};
 const SENSORY=Object.freeze({sens});
 const AR_B64=Object.freeze({json.dumps(b64)});
 </script>
@@ -125,10 +132,13 @@ const AR_B64=Object.freeze({json.dumps(b64)});
 </html>
 '''
     out = os.path.join(DIST, "AR-Session-Tracker.html" if CHANNEL == "release" else "AR-Session-Tracker-" + CHANNEL.upper() + ".html")
+    if CHANNEL != "release":
+        if "fonts.googleapis.com" in html or "fonts.gstatic.com" in html:
+            raise ValueError("External font reference in isolated build")
     open(out, "w", encoding="utf-8", newline="\n").write(html)
     if CHANNEL != "release":
         h = hashlib.sha256(open(out, "rb").read()).hexdigest()
-        print("built", out, os.path.getsize(out), "bytes sha256", h[:16], "| channel", CHANNEL, "(single file, isolated storage, no network)")
+        print("built", out, os.path.getsize(out), "bytes sha256", h[:16], "| channel", CHANNEL, "(single file, isolated storage, sheet sync disabled)")
         return out
     # ملفات اختيارية للاستضافة على موقع (تثبيت كتطبيق + عمل بدون إنترنت بعد أول فتح)
     open(os.path.join(DIST, "index.html"), "w", encoding="utf-8").write(html)
