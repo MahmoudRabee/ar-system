@@ -37,10 +37,10 @@ SCENARIO = """async ([code,mode])=>{
  await S.run(true);
  const before=await window.mockPost(null);
  if(before.active!==(retain?2:1)||!S.allDelivered())throw Error('initial delivery failed '+JSON.stringify(S.state()));
- let conflicts=null, safety=null;
+ let conflicts=null, safety=null, held=false;
  if(mode.startsWith('purge')){
     await R.setDeleted('sessions',session.id,true,'session');
-    await R.purge('sessions',session.id,'session');
+    try{await R.purge('sessions',session.id,'session')}catch(e){if(e.code!=='DELETE_NOT_CONFIRMED')throw e;held=true}
  } else if(mode.startsWith('replace')){
     B.snapshot=async()=>null; // simulate storage failure
     safety=(await B.restore({},'replace',null,previous)).safety;
@@ -53,7 +53,7 @@ SCENARIO = """async ([code,mode])=>{
  }
  await S.run(true);await S.refresh();
  const state=S.state();
- return {mode,before,healthyPending,conflicts,safety,after:await window.mockPost(null),
+ return {mode,before,held,healthyPending,conflicts,safety,after:await window.mockPost(null),
    local:state.c.total,status:state.k,summary:S.summary(state,false),pending:state.c.pending};
 }"""
 

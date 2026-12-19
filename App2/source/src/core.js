@@ -8,7 +8,7 @@
      ws  = مساحة العمل (جاهزة لتعدد المستخدمين/المراكز مستقبلاً — حالياً "local")
      p   = المحتوى: كائن عادي، أو نص مشفّر AES-256-GCM لو اتفعّلت كلمة السر
    ===================================================================================== */
-const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-isolation-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
+const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-delete-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
   sig:"Designed & Developed by Ahmed Rabie",ip:"Intellectual Property © Ahmed Rabie"};
 const WS="local";
 
@@ -135,14 +135,15 @@ const Store={
   /* epoch = رقم إصدار إعداد التشفير. لو تبويب تاني غيّر كلمة السر، أي كتابة من تبويب قديم بتترفض (EPOCH) بدل ما تكتب بمفتاح قديم */
   async commit({puts=[],adds=[],deletes=[],guard=null,durability="strict",verify=true,skipEpoch=false}){
     let conflict=null;
-    const names=[...new Set([...puts,...adds].map(x=>x.store).concat(deletes.map(x=>x.store),guard?[guard.store]:[],skipEpoch?[]:["meta"]))];
+    const names=[...new Set([...puts,...adds].map(x=>x.store).concat(deletes.map(x=>x.store),guard?[guard.store,...(guard.stores||[])]:[],skipEpoch?[]:["meta"]))];
     try{
       await DB.tx(names,"readwrite",(S,t)=>{
         const abort=c=>{conflict=c;try{t.abort()}catch(_){}};
         const run=()=>{puts.forEach(x=>S[x.store].put(x.rec));adds.forEach(x=>S[x.store].add(x.rec));deletes.forEach(x=>S[x.store].delete(x.key))};
         const next=()=>{if(!guard){run();return}
           const g=S[guard.store].get(guard.id);
-          g.onsuccess=()=>{const r=guard.check(g.result);if(r!==true){abort(r||"GUARD");return}run()}};
+          g.onsuccess=()=>{const r=guard.check(g.result);if(r!==true){abort(r||"GUARD");return}
+            if(guard.beforeWrite)guard.beforeWrite(S,run,abort);else run()}};
         if(skipEpoch){next();return}
         const m=S.meta.get("crypto");m.onsuccess=()=>{if(Sec.epochOf(m.result)!==Codec.epoch){abort("EPOCH");return}next()};
       },durability);
@@ -230,24 +231,83 @@ const Repo={
   },
   async setDeleted(store,id,del,entity){
     const now=U.now();let out=null;
-    await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
-      const rec=Object.assign({},cur,{del:del?1:0,rev:cur.rev+1,upd:now,delAt:del?now:null});S[store].put(rec);
+    await DB.tx([store,"audit","meta"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
+      const rec=Object.assign({},cur,{del:del?1:0,rev:cur.rev+1,upd:now,delAt:del?now:null});
+      if(store==="sessions"&&APP.channel==="release"&&del){
+        const cfg=S.meta.get("sync");
+        cfg.onsuccess=()=>{
+          if(cfg.result?.v?.enabled)rec.awaitDeleteAck=true;
+          S[store].put(rec)
+        }
+      }else{delete rec.awaitDeleteAck;S[store].put(rec)}
       S.audit.add(this.audit(entity,id,del?"delete":"restore",rec.rev,null,null));out=rec}},"strict");
     if(out){const back=await DB.get(store,id);if(!back||back.del!==out.del)throw new Error("VERIFY_FAILED")}
     Store.changes++;Bus.emit({type:"changed",stores:[store]});return !!out;
   },
-  /* حذف نهائي لطفل (من سلة المحذوفات فقط): الطفل + خططه + جلساته + مسوداته — تسبقه لقطة أمان داخلية */
+  // Check the durable pairing, receipts and current trash records in the same
+  // write transaction as the purge. Never trust a rendered badge or stale cache.
+  async purgeGate(ids,childId=null){
+    if(APP.channel!=="release")return {};
+    const cfg=(await DB.get("meta","sync"))?.v;
+    const url=cfg?.enabled?cfg.url:null;
+    const scope=url?await Sync.scopeOf(url):null;
+    return {stores:["sessions","sync"],beforeWrite(S,write,abort){
+      const stop=()=>abort("DELETE_NOT_CONFIRMED");
+      const m=S.meta.get("sync");
+      m.onsuccess=()=>{
+        const live=m.result?.v;
+        if((live?.enabled?live.url:null)!==url)return stop();
+        const checkRows=rows=>{
+          if(!rows.length)return write();
+          let remaining=rows.length;
+          for(const r of rows){
+            const req=S.sync.get(r.id);
+            req.onsuccess=()=>{
+              const a=req.result;
+              if(url||a||r.awaitDeleteAck){
+                const proof=a?.deleteAck;
+                if(!r.del||!proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
+                   proof.upd!==r.upd||proof.u!==a.u||(url&&proof.u!==scope))return stop();
+              }
+              if(!--remaining)write()
+            }
+          }
+        };
+        if(childId!==null){
+          const q=S.sessions.index("childId").getAll(IDBKeyRange.only(childId));
+          q.onsuccess=()=>{
+            const expected=new Set(ids);
+            if(q.result.length!==expected.size||q.result.some(r=>!expected.has(r.id)))return stop();
+            checkRows(q.result)
+          }
+        }else{
+          const q=S.sessions.get(ids[0]);
+          q.onsuccess=()=>q.result?checkRows([q.result]):stop()
+        }
+      }
+    }}
+  },
+  /* لا نحذف جلسات طفل مرتبط ضمنيًا بدون تأكيد. */
   async purgeChild(id){
     const c=await DB.get("children",id);if(!c||!c.del)throw new Error("NOT_IN_TRASH");
     await Backup.snapshot("قبل الحذف النهائي لطفل");
     const plans=await DB.getAll("plans","childId",IDBKeyRange.only(id)),sess=await DB.getAll("sessions","childId",IDBKeyRange.only(id)),drafts=(await DB.getAll("drafts")).filter(d=>d.childId===id);
     await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
       adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")}],
-      guard:{store:"children",id,check:cur=>cur&&cur.del?true:"MISSING"},verify:false});
+      guard:{store:"children",id,check:cur=>cur&&cur.del?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id)},verify:false});
     this.children.delete(id);this.activePlan.delete(id);this.stats.delete(id);return {plans:plans.length,sessions:sess.length}
   },
   /* حذف نهائي — من سلة المحذوفات فقط، وبعد نسخة أمان */
   async purge(store,id,entity){
+    if(store==="sessions"){
+      const row=await DB.get(store,id);
+      if(!row?.del)throw new Error("NOT_IN_TRASH");
+      return Store.commit({
+        deletes:[{store,key:id}],
+        adds:[{store:"audit",rec:this.audit(entity,id,"purge",row.rev,null,null,"حذف نهائي من سلة المحذوفات")}],
+        guard:{store,id,check:cur=>cur?.del&&cur.rev===row.rev&&cur.upd===row.upd?true:"MISSING",
+          ...await this.purgeGate([id])}})
+    }
     await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||!cur.del)return;S[store].delete(id);S.audit.add(this.audit(entity,id,"purge",cur.rev,null,null,"حذف نهائي من سلة المحذوفات"))}},"strict");
     Store.changes++;Bus.emit({type:"changed",stores:[store]});
   },

@@ -139,6 +139,7 @@ const Sync={
   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
     for(const c of checks){const v=c&&want.get(String(c.id));if(!v)continue;const o=Object.assign({},this.acks.get(v.id)||{id:v.id});o.vt=now;
       const have=+c.have||0,sv=this.svOf(c.stored);
+      if(have!==v.rev||c.match===false)delete o.deleteAck;
       if(!have||have<v.rev){["rev","st","h","pu","div","srv","sv","how"].forEach(k=>delete o[k]);o.q={rev:v.rev,st:"unverified",why:have?"behind":"missing",u,at:now,api}}
       else if(have>v.rev){Object.assign(o,{st:"older",div:1,srv:have,sv:Object.assign({why:"newer"},sv||{})});delete o.how}
       else if(c.match===false){Object.assign(o,{st:"same",div:1,srv:have,sv:Object.assign({why:"other"},sv||{})});delete o.how}
@@ -229,7 +230,9 @@ const Sync={
   },
   async send(kind,sessions,verify){
     if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
-    const cfg=this.cfg();this.setSt({lastTryAt:U.now()});
+    const cfg=this.cfg();
+    const requestScope=sessions.some(p=>p.del)?await this.scopeOf(cfg.url):null;
+    this.setSt({lastTryAt:U.now()});
     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
     const pre=new Map(),oldT=new Map();
     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
@@ -247,7 +250,13 @@ const Sync={
     for(const p of sessions){const a=got.get(String(p.id)),rev=p.rev,pp0=pre.get(p.id)||{},o=Object.assign({},this.acks.get(p.id)||{id:p.id});
       /* (C3 مراجعة) «الرد ضاع» بس لو المحاولة السابقة للنسخة دي ما اتسجلهاش أي نتيجة (مش إعادة إرسال لرابط جديد بعد ما وصلت) */
       const pp=Object.assign({},pp0,{tried:!!pp0.tried&&!(o.rev!=null&&o.rev>=rev)});
-      if(!a){/* الشيت ما ردّش على الجلسة دي (مثلاً معرّفها اتقص) */const q=o.q&&o.q.u===u&&o.q.rev===rev&&o.q.st==="noack"?o.q:null;o.q={rev,st:"noack",miss:(q?q.miss:0)+1,u,at:now}}
+      const acceptedDelete=!!(p.del&&a&&a.rev===rev&&requestScope===u&&pp.upd===p.updatedAt&&
+        (a.status==="inserted"||a.status==="updated")&&a.match!==false);
+      if(p.del&&a&&!acceptedDelete&&
+          (a.status==="inserted"||a.status==="updated"||(a.status==="same"&&a.match!==false))){
+        // The current server cannot prove a tombstone from a same-second timestamp.
+        o.q={rev,st:"unverified",why:"deletion",u,at:now,api}
+      }else if(!a){/* الشيت ما ردّش على الجلسة دي (مثلاً معرّفها اتقص) */const q=o.q&&o.q.u===u&&o.q.rev===rev&&o.q.st==="noack"?o.q:null;o.q={rev,st:"noack",miss:(q?q.miss:0)+1,u,at:now}}
       else{const st=a.status;
         if(st==="inserted"||st==="updated"){Object.assign(o,{rev,u,at:now,st,h:pp.h,pu:pp.upd,vt:now,how:pp.tried?"retry":"sent"});delete o.div;delete o.srv;delete o.sv;delete o.q;ok++}
         else if(st==="same"||st==="older"){const d=await this.decide({id:p.id,rev,status:st,serverRev:a.serverRev,match:a.match},o,pp);
@@ -257,6 +266,11 @@ const Sync={
             delete o.q}}
         else if(st==="rejected"){o.q={rev,st:"rejected",u,at:now,why:String(a.reason||a.message||a.error||"").slice(0,200)};rej.push(p.id)}
         else o.q={rev,st:"unknown",raw:String(st==null?"(فاضي)":st).slice(0,40),u,at:now}}
+      // Only a write receipt for this exact tombstone proves acceptance.
+      // "same" on the existing server compares timestamps rounded to seconds.
+      if(acceptedDelete){
+        o.deleteAck={u,rev,upd:pp.upd}
+      }else if(!p.del||o.div||o.q)delete o.deleteAck;
       out.push(o)}
     await this.record(out);
     if(verify&&j.checks)await this.applyChecks(j.checks,verify,api);

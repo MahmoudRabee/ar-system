@@ -15,7 +15,7 @@ CONTRACT = """async ([code,mode])=>{
  const purge=()=>R.purge('sessions',id,'session');
  await R.saveChild({id:childId,name:'اختبار وهمي'},{isNew:true});
  await R.saveSession({id,childId,nonce:'unique',date:U.today(),activities:[]},{isNew:true});
- if(linked){
+ if(linked&&mode!=='unlink-before-send'){
    await S.run(true);
    if((await window.mockPost(null)).active!==1)throw Error('fixture missing');
  }
@@ -36,11 +36,11 @@ CONTRACT = """async ([code,mode])=>{
     await R.setDeleted('sessions',id,false,'session');
     await R.setDeleted('sessions',id,true,'session');
  }
- if(mode==='unpaired'||mode==='unlink-pending')await S.unpair();
- if(['same','rejected','wrong-rev','unknown'].includes(mode)){
+ if(mode==='unpaired'||mode==='unlink-pending'||mode==='unlink-before-send')await S.unpair();
+ if(['same','rejected','wrong-rev','unknown','negative-match'].includes(mode)){
    S.transport={post:async(_,body)=>({ok:true,acks:body.sessions.map(p=>({
-     id:p.id,rev:mode==='wrong-rev'?42:p.rev,status:mode==='wrong-rev'?'updated':mode,
-     match:true,serverRev:p.rev
+     id:p.id,rev:mode==='wrong-rev'?42:p.rev,status:['negative-match','wrong-rev'].includes(mode)?'updated':mode,
+     match:mode!=='negative-match',serverRev:p.rev
    }))})};
    await S.run(true);
  }
@@ -53,7 +53,7 @@ CONTRACT = """async ([code,mode])=>{
     await R.setDeleted('sessions',id,false,'session');
     undo=!(await DB.get('sessions',id)).del;
  }
- return {mode,error,kept:!!rec,child,undo};
+ return {mode,error,reported:S.stateOf(id,2),kept:!!rec,child,undo};
 }"""
 
 if __name__ == "__main__":
@@ -61,14 +61,15 @@ if __name__ == "__main__":
     failed=[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel="chrome")
-        for case in ("pending","confirmed","restore-again","scope-change","diverged","same",
+        for case in sys.argv[2:] or ("pending","confirmed","restore-again","scope-change","diverged","same",
                      "rejected","wrong-rev","unknown","offline-only","unpaired","unlink-pending",
-                     "child-pending","child-active","child-confirmed"):
+                     "child-pending","child-active","child-confirmed","unlink-before-send","negative-match"):
             r=observe(browser,data,case,CONTRACT)
             block=case not in ("confirmed","offline-only","unpaired","child-confirmed")
             ok=(r["kept"]==block and r["child"]==(case!="child-confirmed")
                 and r["error"]==("DELETE_NOT_CONFIRMED" if block else "")
-                and (case!="pending" or r["undo"]))
+                and (case!="pending" or r["undo"])
+                and (case not in ("wrong-rev","negative-match","same") or r["reported"]!="delivered"))
             print("PASS" if ok else "FAIL",json.dumps(r),flush=True)
             if not ok:
                 failed.append(case)
