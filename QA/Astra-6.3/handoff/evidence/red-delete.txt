@@ -1,0 +1,16 @@
+FAIL {"mode": "pending", "error": "", "kept": false, "child": true, "undo": false}
+PASS {"mode": "confirmed", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "restore-again", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "scope-change", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "diverged", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "same", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "rejected", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "wrong-rev", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "unknown", "error": "", "kept": false, "child": true, "undo": false}
+PASS {"mode": "offline-only", "error": "", "kept": false, "child": true, "undo": false}
+PASS {"mode": "unpaired", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "unlink-pending", "error": "", "kept": false, "child": true, "undo": false}
+FAIL {"mode": "child-pending", "error": "", "kept": false, "child": false, "undo": false}
+FAIL {"mode": "child-active", "error": "", "kept": false, "child": false, "undo": false}
+PASS {"mode": "child-confirmed", "error": "", "kept": false, "child": false, "undo": false}
+['pending', 'restore-again', 'scope-change', 'diverged', 'same', 'rejected', 'wrong-rev', 'unknown', 'unlink-pending', 'child-pending', 'child-active']

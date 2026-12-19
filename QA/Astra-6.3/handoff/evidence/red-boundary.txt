@@ -1,0 +1,5 @@
+FAIL {"mode": "wrong-rev", "error": "DELETE_NOT_CONFIRMED", "reported": "delivered", "kept": true, "child": true, "undo": false}
+FAIL {"mode": "negative-match", "error": "DELETE_NOT_CONFIRMED", "reported": "delivered", "kept": true, "child": true, "undo": false}
+FAIL {"mode": "same", "error": "DELETE_NOT_CONFIRMED", "reported": "delivered", "kept": true, "child": true, "undo": false}
+FAIL {"mode": "unlink-before-send", "error": "", "reported": "pending", "kept": false, "child": true, "undo": false}
+['wrong-rev', 'negative-match', 'same', 'unlink-before-send']

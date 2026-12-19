@@ -1,0 +1,1058 @@
+diff --git a/.github/workflows/trial.yml b/.github/workflows/trial.yml
+index 48e92e5..a2ab306 100644
+--- a/.github/workflows/trial.yml
++++ b/.github/workflows/trial.yml
+@@ -14,17 +14,19 @@ concurrency:
+ jobs:
+   test:
+     runs-on: ubuntu-latest
+-    timeout-minutes: 10
++    timeout-minutes: 45
+     steps:
+-      - uses: actions/checkout@v6
++      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-python@v6
++      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+         with:
+           python-version: '3.12'
+-      - uses: actions/setup-node@v6
++      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+         with:
+           node-version: '22'
++      - name: Reject unapproved assessment source
++        run: python tests/test_source_pin.py
+       - name: Build isolated trial
+         env:
+           AR_CHANNEL: trial
+@@ -41,7 +43,20 @@ jobs:
+         run: |
+           python -m pip install playwright==1.55.0
+           python tests/check_trial.py
+-      - uses: actions/upload-pages-artifact@v4
++      - name: Test QA allowlist
++        run: python tests/test_qa_export.py
++      - name: Test sync and deletion on a separate local build
++        env:
++          AR_CHANNEL: release
++        run: |
++          python App2/source/build.py
++          python tests/test_delete_ack.py App2/source/dist/AR-Session-Tracker.html
++          python tests/run_c31_local.py
++      - name: Confirm artifact contains only the tested trial
++        run: |
++          test "$(find site -mindepth 1 -print)" = "site/index.html"
++          cmp site/index.html App2/source/dist-trial/AR-Session-Tracker-TRIAL.html
++      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+         with:
+           path: site
+   deploy:
+@@ -57,4 +72,4 @@ jobs:
+       url: ${{ steps.publish.outputs.page_url }}
+     steps:
+       - id: publish
+-        uses: actions/deploy-pages@v4
++        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+diff --git a/App2/source/build.py b/App2/source/build.py
+index dab54b7..e8c9be8 100644
+--- a/App2/source/build.py
++++ b/App2/source/build.py
+@@ -14,19 +14,21 @@ DIST = os.path.join(ROOT, "dist" if CHANNEL == "release" else "dist-" + CHANNEL)
+ ISOLATE = [('name:"ar_session_tracker",version:2', 'name:"ar_session_tracker__%s",version:2'),
+            ('BroadcastChannel("ar-session-tracker")', 'BroadcastChannel("ar-session-tracker__%s")'),
+            ('"arst_', '"arst%s_'), ('"ar-session-sync"', '"ar-session-sync__%s"'), ('channel:"release"', 'channel:"%s"')]
+-def _app1_default():
+-    d = os.path.join(ROOT, "..", "..", "App1-Sensory-Assessment")
+-    import glob
+-    c = sorted(glob.glob(os.path.join(d, "Sensory-Assessment-Treatment-Planning-v*.html")), key=lambda p: [int(x) for x in re.findall(r"v(\d+)\.(\d+)\.(\d+)", p)[-1]])
+-    return c[-1] if c else os.path.join(d, "Sensory-Assessment-Treatment-Planning-v9.0.0.html")
+-APP1 = os.environ.get("AR_APP1") or _app1_default()
++APP1_SHA256 = "82c63fa89cabfb058debe2413131fae12b13d300ab5ebb6c93a2389a014fa0af"
++APP1 = os.environ.get("AR_APP1") or os.path.join(
++    ROOT, "..", "..", "App1-Sensory-Assessment",
++    "Sensory-Assessment-Treatment-Planning-v9.1.0.html")
+ ASSETS = os.path.join(ROOT, "assets.json")
+ DEPLOY_ICONS = os.path.join(ROOT, "..", "hosting")
+ 
+ def read(p): return open(p, encoding="utf-8").read()
+ 
+ def sensory_json():
+-    s = read(APP1)
++    with open(APP1, "rb") as src:
++        raw = src.read()
++    if hashlib.sha256(raw).hexdigest() != APP1_SHA256:
++        raise ValueError("APP1_SHA256_MISMATCH: expected approved App1 9.1.0")
++    s = raw.decode("utf-8").replace("\r\n", "\n")
+     m1 = re.search(r"const EX_TAGS=(\[.*?\]);\n", s)
+     m2 = re.search(r"const EXLIB=(\[\[.*?\]\]);\n", s)
+     m3 = re.search(r"const STAGES=(\[[\s\S]*?\]);\n", s)
+@@ -51,10 +53,16 @@ def build():
+         assert not any('"ar_session_tracker"' in x or 'name:"ar_session_tracker",' in x for x in js)
+     app = re.search(r'const APP=\{name:"([^"]+)",version:"([^"]+)",build:"([^"]+)",updated:"([^"]+)"', js[0])
+     name, ver, bld, upd = app.groups()
++    font_links = '''<link rel="preconnect" href="https://fonts.googleapis.com">
++<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Montserrat:wght@500;600;700&amp;display=swap" rel="stylesheet">
++'''
++    report_font = font_links.splitlines()[1]
+     csp = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; "
+            "manifest-src 'self'; frame-src 'self' blob: data: about:; object-src 'none'; base-uri 'none'; form-action 'none'")
+     if CHANNEL != "release":   # نسخة تجريبية: مفيش أي اتصال بالشبكة (ولا ربط بشيت حقيقي)
++        font_links = report_font = ""
++        csp = csp.replace(" https://fonts.googleapis.com", "").replace(" https://fonts.gstatic.com", "")
+         csp = csp.replace("connect-src 'self' https://script.google.com https://script.googleusercontent.com", "connect-src 'none'")
+         assert "connect-src 'none'" in csp
+     nav = [("#/", "home", "🏠", "الأطفال"), ("#/day", "day", "📅", "اليوم"), ("#/month", "month", "🗓️", "الشهر"), ("#/records", "records", "🔎", "السجلات"), ("#/more", "more", "☰", "المزيد")]
+@@ -77,9 +85,7 @@ def build():
+ <meta name="apple-mobile-web-app-title" content="AR Sessions">
+ <title>{"[" + CHANNEL.upper() + "] " if CHANNEL != "release" else ""}{name} — متابعة الجلسات</title>
+ <link rel="icon" type="image/png" href="data:image/png;base64,{a["fav"]}">
+-<link rel="preconnect" href="https://fonts.googleapis.com">
+-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Montserrat:wght@500;600;700&amp;display=swap" rel="stylesheet">
+-<style>
++{font_links}<style>
+ {css}
+ </style>
+ </head>
+@@ -99,6 +105,7 @@ def build():
+ <div id="toasts" aria-live="polite"></div>
+ <script>
+ "use strict";
++const AR_REPORT_FONT={json.dumps(report_font)};
+ const SENSORY=Object.freeze({sens});
+ const AR_B64=Object.freeze({json.dumps(b64)});
+ </script>
+@@ -125,10 +132,13 @@ const AR_B64=Object.freeze({json.dumps(b64)});
+ </html>
+ '''
+     out = os.path.join(DIST, "AR-Session-Tracker.html" if CHANNEL == "release" else "AR-Session-Tracker-" + CHANNEL.upper() + ".html")
++    if CHANNEL != "release":
++        if "fonts.googleapis.com" in html or "fonts.gstatic.com" in html:
++            raise ValueError("External font reference in isolated build")
+     open(out, "w", encoding="utf-8", newline="\n").write(html)
+     if CHANNEL != "release":
+         h = hashlib.sha256(open(out, "rb").read()).hexdigest()
+-        print("built", out, os.path.getsize(out), "bytes sha256", h[:16], "| channel", CHANNEL, "(single file, isolated storage, no network)")
++        print("built", out, os.path.getsize(out), "bytes sha256", h[:16], "| channel", CHANNEL, "(single file, isolated storage, sheet sync disabled)")
+         return out
+     # ملفات اختيارية للاستضافة على موقع (تثبيت كتطبيق + عمل بدون إنترنت بعد أول فتح)
+     open(os.path.join(DIST, "index.html"), "w", encoding="utf-8").write(html)
+diff --git a/App2/source/src/core.js b/App2/source/src/core.js
+index ed01e62..32c2e24 100644
+--- a/App2/source/src/core.js
++++ b/App2/source/src/core.js
+@@ -8,7 +8,7 @@
+      ws  = مساحة العمل (جاهزة لتعدد المستخدمين/المراكز مستقبلاً — حالياً "local")
+      p   = المحتوى: كائن عادي، أو نص مشفّر AES-256-GCM لو اتفعّلت كلمة السر
+    ===================================================================================== */
+-const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-dev",updated:"2026-12-17",dataSchema:1,channel:"release",
++const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-delete-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
+   sig:"Designed & Developed by Ahmed Rabie",ip:"Intellectual Property © Ahmed Rabie"};
+ const WS="local";
+ 
+@@ -135,14 +135,15 @@ const Store={
+   /* epoch = رقم إصدار إعداد التشفير. لو تبويب تاني غيّر كلمة السر، أي كتابة من تبويب قديم بتترفض (EPOCH) بدل ما تكتب بمفتاح قديم */
+   async commit({puts=[],adds=[],deletes=[],guard=null,durability="strict",verify=true,skipEpoch=false}){
+     let conflict=null;
+-    const names=[...new Set([...puts,...adds].map(x=>x.store).concat(deletes.map(x=>x.store),guard?[guard.store]:[],skipEpoch?[]:["meta"]))];
++    const names=[...new Set([...puts,...adds].map(x=>x.store).concat(deletes.map(x=>x.store),guard?[guard.store,...(guard.stores||[])]:[],skipEpoch?[]:["meta"]))];
+     try{
+       await DB.tx(names,"readwrite",(S,t)=>{
+         const abort=c=>{conflict=c;try{t.abort()}catch(_){}};
+         const run=()=>{puts.forEach(x=>S[x.store].put(x.rec));adds.forEach(x=>S[x.store].add(x.rec));deletes.forEach(x=>S[x.store].delete(x.key))};
+         const next=()=>{if(!guard){run();return}
+           const g=S[guard.store].get(guard.id);
+-          g.onsuccess=()=>{const r=guard.check(g.result);if(r!==true){abort(r||"GUARD");return}run()}};
++          g.onsuccess=()=>{const r=guard.check(g.result);if(r!==true){abort(r||"GUARD");return}
++            if(guard.beforeWrite)guard.beforeWrite(S,run,abort);else run()}};
+         if(skipEpoch){next();return}
+         const m=S.meta.get("crypto");m.onsuccess=()=>{if(Sec.epochOf(m.result)!==Codec.epoch){abort("EPOCH");return}next()};
+       },durability);
+@@ -230,24 +231,83 @@ const Repo={
+   },
+   async setDeleted(store,id,del,entity){
+     const now=U.now();let out=null;
+-    await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
+-      const rec=Object.assign({},cur,{del:del?1:0,rev:cur.rev+1,upd:now,delAt:del?now:null});S[store].put(rec);
++    await DB.tx([store,"audit","meta"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
++      const rec=Object.assign({},cur,{del:del?1:0,rev:cur.rev+1,upd:now,delAt:del?now:null});
++      if(store==="sessions"&&APP.channel==="release"&&del){
++        const cfg=S.meta.get("sync");
++        cfg.onsuccess=()=>{
++          if(cfg.result?.v?.enabled)rec.awaitDeleteAck=true;
++          S[store].put(rec)
++        }
++      }else{delete rec.awaitDeleteAck;S[store].put(rec)}
+       S.audit.add(this.audit(entity,id,del?"delete":"restore",rec.rev,null,null));out=rec}},"strict");
+     if(out){const back=await DB.get(store,id);if(!back||back.del!==out.del)throw new Error("VERIFY_FAILED")}
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});return !!out;
+   },
+-  /* حذف نهائي لطفل (من سلة المحذوفات فقط): الطفل + خططه + جلساته + مسوداته — تسبقه لقطة أمان داخلية */
++  // Check the durable pairing, receipts and current trash records in the same
++  // write transaction as the purge. Never trust a rendered badge or stale cache.
++  async purgeGate(ids,childId=null){
++    if(APP.channel!=="release")return {};
++    const cfg=(await DB.get("meta","sync"))?.v;
++    const url=cfg?.enabled?cfg.url:null;
++    const scope=url?await Sync.scopeOf(url):null;
++    return {stores:["sessions","sync"],beforeWrite(S,write,abort){
++      const stop=()=>abort("DELETE_NOT_CONFIRMED");
++      const m=S.meta.get("sync");
++      m.onsuccess=()=>{
++        const live=m.result?.v;
++        if((live?.enabled?live.url:null)!==url)return stop();
++        const checkRows=rows=>{
++          if(!rows.length)return write();
++          let remaining=rows.length;
++          for(const r of rows){
++            const req=S.sync.get(r.id);
++            req.onsuccess=()=>{
++              const a=req.result;
++              if(url||a||r.awaitDeleteAck){
++                const proof=a?.deleteAck;
++                if(!r.del||!proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
++                   proof.upd!==r.upd||proof.u!==a.u||(url&&proof.u!==scope))return stop();
++              }
++              if(!--remaining)write()
++            }
++          }
++        };
++        if(childId!==null){
++          const q=S.sessions.index("childId").getAll(IDBKeyRange.only(childId));
++          q.onsuccess=()=>{
++            const expected=new Set(ids);
++            if(q.result.length!==expected.size||q.result.some(r=>!expected.has(r.id)))return stop();
++            checkRows(q.result)
++          }
++        }else{
++          const q=S.sessions.get(ids[0]);
++          q.onsuccess=()=>q.result?checkRows([q.result]):stop()
++        }
++      }
++    }}
++  },
++  /* لا نحذف جلسات طفل مرتبط ضمنيًا بدون تأكيد. */
+   async purgeChild(id){
+     const c=await DB.get("children",id);if(!c||!c.del)throw new Error("NOT_IN_TRASH");
+     await Backup.snapshot("قبل الحذف النهائي لطفل");
+     const plans=await DB.getAll("plans","childId",IDBKeyRange.only(id)),sess=await DB.getAll("sessions","childId",IDBKeyRange.only(id)),drafts=(await DB.getAll("drafts")).filter(d=>d.childId===id);
+     await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
+       adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")}],
+-      guard:{store:"children",id,check:cur=>cur&&cur.del?true:"MISSING"},verify:false});
++      guard:{store:"children",id,check:cur=>cur&&cur.del?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id)},verify:false});
+     this.children.delete(id);this.activePlan.delete(id);this.stats.delete(id);return {plans:plans.length,sessions:sess.length}
+   },
+   /* حذف نهائي — من سلة المحذوفات فقط، وبعد نسخة أمان */
+   async purge(store,id,entity){
++    if(store==="sessions"){
++      const row=await DB.get(store,id);
++      if(!row?.del)throw new Error("NOT_IN_TRASH");
++      return Store.commit({
++        deletes:[{store,key:id}],
++        adds:[{store:"audit",rec:this.audit(entity,id,"purge",row.rev,null,null,"حذف نهائي من سلة المحذوفات")}],
++        guard:{store,id,check:cur=>cur?.del&&cur.rev===row.rev&&cur.upd===row.upd?true:"MISSING",
++          ...await this.purgeGate([id])}})
++    }
+     await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||!cur.del)return;S[store].delete(id);S.audit.add(this.audit(entity,id,"purge",cur.rev,null,null,"حذف نهائي من سلة المحذوفات"))}},"strict");
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});
+   },
+diff --git a/App2/source/src/reports.js b/App2/source/src/reports.js
+index b2162bb..b882d3c 100644
+--- a/App2/source/src/reports.js
++++ b/App2/source/src/reports.js
+@@ -42,7 +42,8 @@ const Reports={
+   end(){return '<div class="arend"><img src="'+this.uri("mark")+'" alt=""><span>'+E(APP.sig)+'  ·  '+E(APP.ip)+'</span></div>'},
+   doc(title,body,o){this.ts=this.ts||this.stamp();
+     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+E(title)+'</title>'
+-     +'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Montserrat:wght@500;600&display=swap" rel="stylesheet"><style>'+this.css(o)+'</style></head><body>'
++     +AR_REPORT_FONT
++     +'<style>'+this.css(o)+'</style></head><body>'
+      +'<img class="arwm" src="'+this.uri("mark")+'" alt="" aria-hidden="true"><div class="doc">'+body+'</div><div class="screenfoot">'+E(this.footLine())+'</div></body></html>'},
+   /* معاينة داخل التطبيق + طباعة/حفظ PDF */
+   show(title,html){this.last={title,html};this.ts="";
+diff --git a/App2/source/src/sync.js b/App2/source/src/sync.js
+index ae0df94..5e02473 100644
+--- a/App2/source/src/sync.js
++++ b/App2/source/src/sync.js
+@@ -22,6 +22,7 @@ const Transport={
+     URL_RE:/^https:\/\/script\.google\.com\/macros\/s\/[\w-]{10,}\/exec$/,
+     /* text/plain = طلب «بسيط» (من غير preflight) — ده الشكل اللي Apps Script بيقبله، والرد بيعدّي بتحويلة 302 لـ googleusercontent */
+     async post(url,body,timeout){
++    if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
+       const ctl=typeof AbortController!=="undefined"?new AbortController():null,t=setTimeout(()=>ctl&&ctl.abort(),timeout||30000);
+       let r,txt;
+       try{r=await fetch(url,{method:"POST",body:JSON.stringify(body),headers:{"Content-Type":"text/plain;charset=utf-8"},redirect:"follow",cache:"no-store",credentials:"omit",signal:ctl?ctl.signal:undefined});txt=await r.text()}
+@@ -38,7 +39,7 @@ const Sync={
+   FORMAT:"ar.session-sync",V:1,BATCH:20,TIMEOUT:30000,BACKOFF:[15,30,60,120,300],HEARTBEAT:10*60e3,
+   acks:new Map(),bad:new Set(),pending:0,issues:{rejected:0,unconfirmed:0},timer:null,running:false,again:false,fails:0,scope:"",lastSaved:null,lastPing:0,_inited:false,revs:new Map(),revsLoaded:false,ready:false,seen:null,quiet:false,MAXMISS:3,VERIFY:50,
+   transport:Transport.google,
+-  cfg(){return Meta.get("sync",null)},
++  cfg(){return APP.channel==="release"?Meta.get("sync",null):null},
+   on(){const c=this.cfg();return !!(c&&c.enabled&&c.url&&c.token)},
+   st(){try{return JSON.parse(localStorage.getItem("arst_sync_state")||"{}")}catch(e){return {}}},
+   setSt(o){const s=Object.assign(this.st(),o);try{localStorage.setItem("arst_sync_state",JSON.stringify(s))}catch(e){}return s},
+@@ -53,6 +54,7 @@ const Sync={
+   },
+   async scopeOf(url){return "u"+(await U.sha256(String(url||""))).slice(0,12)},
+   async pair(info){
++    if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
+     const prev=this.cfg(),c={enabled:true,url:info.url,token:info.token,centerId:info.centerId,centerName:info.centerName,specialist:info.specialist,sheet:info.sheet,owner:info.owner,pairingId:info.pairingId,
+       pairedAt:U.now(),sendNames:prev&&prev.url===info.url&&prev.sendNames===false?false:true};
+     await Meta.set("sync",c);this.scope=await this.scopeOf(c.url);this.fails=0;
+@@ -137,6 +139,7 @@ const Sync={
+   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
+     for(const c of checks){const v=c&&want.get(String(c.id));if(!v)continue;const o=Object.assign({},this.acks.get(v.id)||{id:v.id});o.vt=now;
+       const have=+c.have||0,sv=this.svOf(c.stored);
++      if(have!==v.rev||c.match===false)delete o.deleteAck;
+       if(!have||have<v.rev){["rev","st","h","pu","div","srv","sv","how"].forEach(k=>delete o[k]);o.q={rev:v.rev,st:"unverified",why:have?"behind":"missing",u,at:now,api}}
+       else if(have>v.rev){Object.assign(o,{st:"older",div:1,srv:have,sv:Object.assign({why:"newer"},sv||{})});delete o.how}
+       else if(c.match===false){Object.assign(o,{st:"same",div:1,srv:have,sv:Object.assign({why:"other"},sv||{})});delete o.how}
+@@ -226,7 +229,10 @@ const Sync={
+     if(this.pending>this.bad.size)this.kick(err?(err.retryAfter?err.retryAfter*1000:this.BACKOFF[Math.min(this.fails-1,this.BACKOFF.length-1)]*1000):5000);
+   },
+   async send(kind,sessions,verify){
+-    const cfg=this.cfg();this.setSt({lastTryAt:U.now()});
++    if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
++    const cfg=this.cfg();
++    const requestScope=sessions.some(p=>p.del)?await this.scopeOf(cfg.url):null;
++    this.setSt({lastTryAt:U.now()});
+     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
+     const pre=new Map(),oldT=new Map();
+     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
+@@ -244,7 +250,13 @@ const Sync={
+     for(const p of sessions){const a=got.get(String(p.id)),rev=p.rev,pp0=pre.get(p.id)||{},o=Object.assign({},this.acks.get(p.id)||{id:p.id});
+       /* (C3 مراجعة) «الرد ضاع» بس لو المحاولة السابقة للنسخة دي ما اتسجلهاش أي نتيجة (مش إعادة إرسال لرابط جديد بعد ما وصلت) */
+       const pp=Object.assign({},pp0,{tried:!!pp0.tried&&!(o.rev!=null&&o.rev>=rev)});
+-      if(!a){/* الشيت ما ردّش على الجلسة دي (مثلاً معرّفها اتقص) */const q=o.q&&o.q.u===u&&o.q.rev===rev&&o.q.st==="noack"?o.q:null;o.q={rev,st:"noack",miss:(q?q.miss:0)+1,u,at:now}}
++      const acceptedDelete=!!(p.del&&a&&a.rev===rev&&requestScope===u&&pp.upd===p.updatedAt&&
++        (a.status==="inserted"||a.status==="updated")&&a.match!==false);
++      if(p.del&&a&&!acceptedDelete&&
++          (a.status==="inserted"||a.status==="updated"||(a.status==="same"&&a.match!==false))){
++        // The current server cannot prove a tombstone from a same-second timestamp.
++        o.q={rev,st:"unverified",why:"deletion",u,at:now,api}
++      }else if(!a){/* الشيت ما ردّش على الجلسة دي (مثلاً معرّفها اتقص) */const q=o.q&&o.q.u===u&&o.q.rev===rev&&o.q.st==="noack"?o.q:null;o.q={rev,st:"noack",miss:(q?q.miss:0)+1,u,at:now}}
+       else{const st=a.status;
+         if(st==="inserted"||st==="updated"){Object.assign(o,{rev,u,at:now,st,h:pp.h,pu:pp.upd,vt:now,how:pp.tried?"retry":"sent"});delete o.div;delete o.srv;delete o.sv;delete o.q;ok++}
+         else if(st==="same"||st==="older"){const d=await this.decide({id:p.id,rev,status:st,serverRev:a.serverRev,match:a.match},o,pp);
+@@ -254,6 +266,11 @@ const Sync={
+             delete o.q}}
+         else if(st==="rejected"){o.q={rev,st:"rejected",u,at:now,why:String(a.reason||a.message||a.error||"").slice(0,200)};rej.push(p.id)}
+         else o.q={rev,st:"unknown",raw:String(st==null?"(فاضي)":st).slice(0,40),u,at:now}}
++      // Only a write receipt for this exact tombstone proves acceptance.
++      // "same" on the existing server compares timestamps rounded to seconds.
++      if(acceptedDelete){
++        o.deleteAck={u,rev,upd:pp.upd}
++      }else if(!p.del||o.div||o.q)delete o.deleteAck;
+       out.push(o)}
+     await this.record(out);
+     if(verify&&j.checks)await this.applyChecks(j.checks,verify,api);
+@@ -367,6 +384,7 @@ const Sync={
+   noteText(){if(!this.revsLoaded)return "⏳ بنراجع حالة الجلسات على الجهاز، ومعاد التذكير بيتحدد أول ما نخلص."; /* (C3.1 r4) مش فشل */return this.healthy()?"☁️ طول ما الجلسات بتوصل للمشرف من غير مشاكل، التذكير بيبقى كل 7 أيام أو 50 تغيير على الأقل."
+     :"⚠️ فيه جلسات مش واصلة للمشرف أو الاتصال بالشيت فاشل دلوقتي، فالتذكير ماشي على الإعداد اللي هنا. أول ما ده يتحل، بيبقى كل 7 أيام أو 50 تغيير على الأقل."},
+   settingsCard(){
++    if(APP.channel!=="release")return '<div class="card"><p>نسخة تجريبية معزولة. الربط بالمشرف غير متاح.</p></div>';
+     const c=this.cfg();
+     if(!c||!c.enabled)return '<div class="card" id="syncCard"><h2>☁️ الربط مع المشرف (متابعة لحظية)</h2>'
+       +'<p class="muted">لما الجهاز يتربط، كل جلسة بتتحفظ هنا الأول وبعدين بتتبعت تلقائياً لشيت المشرف — والمشرف يشوفها لحظياً في المركزين. لو النت قاطع، الجلسات بتستنى على الجهاز وتتبعت لوحدها.</p>'
+@@ -391,6 +409,11 @@ const Sync={
+ 
+ /* ---------------- شاشة الربط (#/pair/<الكود>) — من رابط أو QR أو لصق الكود ---------------- */
+ Views.pair=async(v,[code])=>{
++  if(APP.channel!=="release"){
++    history.replaceState(null,"","#/settings");
++    UI.toast("الربط غير متاح في النسخة التجريبية.","warn");
++    return UI.render()
++  }
+   let info;try{info=Sync.decode(code||"")}catch(e){v.innerHTML='<div class="card"><h1>🔗 ربط بالمشرف</h1><p class="err">'+E(e.message)+'</p><a class="btn" href="#/settings">الإعدادات</a></div>';return}
+   const cur=Sync.cfg(),same=cur&&cur.enabled&&cur.url===info.url&&cur.token===info.token;
+   v.innerHTML='<div class="card pairc"><h1>🔗 ربط الجهاز بالمشرف</h1><p>بعد الربط، كل جلسة بتسجلها هتتحفظ على الجهاز الأول وبعدين تتبعت تلقائياً لشيت المشرف.</p>'
+diff --git a/App2/source/src/ui2.js b/App2/source/src/ui2.js
+index 5f7bf1c..90203ce 100644
+--- a/App2/source/src/ui2.js
++++ b/App2/source/src/ui2.js
+@@ -221,10 +221,17 @@ Views.backup=async(v)=>{
+ };
+ 
+ /* ---------------- سلة المحذوفات ---------------- */
++function purgeError(e){
++  if(e.code==="DELETE_NOT_CONFIRMED"){
++    UI.toast("الحذف النهائي متوقف لحد تأكيد حذف كل جلسة من الشيت المرتبط. تقدر تسترجع من السلة. لو فيه جلسات نشطة للطفل استرجع الطفل الأول.","warn",9500);
++    return
++  }
++  UI.toast("فشل الحذف: "+(e.message||e),"bad")
++}
+ Views.trash=async(v)=>{
+   const kids=Repo.childList(true).filter(c=>c._del),sess=(await Repo.sessions({includeDeleted:true})).filter(s=>s._del);
+   const drafts=[];for(const r of await DB.getAll("drafts")){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
+-  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. الحذف النهائي من هنا بس، وتسبقه لقطة أمان.</p></div></section>'
++  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. الجلسة المرتبطة بتفضل في السلة لحد تأكيد الشيت لحذفها. بعدها تقدر تختار الحذف النهائي بنفسك.</p></div></section>'
+    +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(c=>'<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> <small class="muted">'+((Repo.stats.get(c.id)||{}).count||0)+' جلسة</small></span><span class="row"><button class="btn sm" data-a="restoreChild" data-id="'+E(c.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeChild" data-id="'+E(c.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+    +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(s=>'<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small></span><span class="row"><button class="btn sm" data-a="restoreSession" data-id="'+E(s.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeSession" data-id="'+E(s.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+    +'<div class="card"><h2>مسودات متجاهَلة ('+drafts.length+')</h2>'+(drafts.length?drafts.map(d=>'<div class="snap"><span><b>'+E((Repo.children.get(d.childId)||{}).name||"؟")+'</b> · '+E(d.kind==="plan"?"مسودة خطة":"مسودة جلسة "+U.fmtDate(d.date))+' <small class="muted">'+E(U.fmtDT(d._delAt))+'</small></span><span class="row"><button class="btn sm" data-a="restoreDraft" data-id="'+E(d._key)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeDraft" data-id="'+E(d._key)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>';
+@@ -542,10 +549,10 @@ const Act={
+   /* ---- سلة المحذوفات ---- */
+   async restoreChild(el){await Repo.setDeleted("children",el.dataset.id,false,"child");await Repo.reload();UI.toast("✓ اتسترجع.");UI.keepScroll=true;UI.render()},
+   async purgeChild(el){const c=Repo.children.get(el.dataset.id);if(!c)return;const n=(Repo.stats.get(c.id)||{}).count||0;
+-    if(!(await UI.typed("حذف نهائي","حذف «"+c.name+"» نهائياً مع "+n+" جلسة وكل إصدارات خطته. (هتتعمل لقطة أمان داخلية قبل الحذف)","حذف")))return;
+-    try{const r=await Repo.purgeChild(c.id);UI.toast("اتحذف نهائياً ("+r.sessions+" جلسة).");UI.keepScroll=true;UI.render()}catch(e){UI.toast("فشل: "+(e.message||e),"bad")}},
++    if(!(await UI.typed("حذف نهائي","حذف «"+c.name+"» نهائياً مع "+n+" جلسة وكل إصدارات خطته. (التطبيق هيحاول يعمل لقطة أمان قبل الحذف)","حذف")))return;
++    try{const r=await Repo.purgeChild(c.id);UI.toast("اتحذف نهائياً ("+r.sessions+" جلسة).");UI.keepScroll=true;UI.render()}catch(e){purgeError(e)}},
+   async restoreSession(el){await Repo.setDeleted("sessions",el.dataset.id,false,"session");await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
+-  async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;await Backup.snapshot("قبل حذف جلسة نهائياً");await Repo.purge("sessions",el.dataset.id,"session");UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
++  async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;await Backup.snapshot("قبل حذف جلسة نهائياً");try{await Repo.purge("sessions",el.dataset.id,"session")}catch(e){purgeError(e);return}UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
+   async restoreDraft(el){const r=await DB.get("drafts",el.dataset.id);if(!r)return;const orig=r.key.replace(/^trash:/,"").replace(/:\d+$/,"");const exists=await DB.get("drafts",orig);
+     const key=exists?orig+"#"+Date.now().toString(36):orig;const rec=Object.assign({},r,{key,del:0,delAt:null});delete rec.del;delete rec.delAt;
+     await Store.commit({puts:[{store:"drafts",rec}],deletes:[{store:"drafts",key:r.key}]});UI.toast(exists?"✓ اتسترجعت (فيه مسودة أحدث لنفس الطفل، فدي اتحفظت جنبها).":"✓ اتسترجعت المسودة — تلاقيها في الرئيسية.");UI.keepScroll=true;UI.render()},
+diff --git a/App2/source/src/voice.js b/App2/source/src/voice.js
+index bef1d58..9666a34 100644
+--- a/App2/source/src/voice.js
++++ b/App2/source/src/voice.js
+@@ -24,7 +24,20 @@ const Voice={
+     "language-not-supported":"اللغة دي مش مدعومة في تحويل الكلام هنا. جرّب لغة تانية من الإعدادات.",
+     "phrases-not-supported":"خاصية العبارات مش مدعومة هنا."},
+   /* أول مرة: إفصاح وموافقة. بيرجّع "local" أو "online" أو null */
+-  async consent(lang){const c=this.cfg();if(c.mode)return c.mode;
++  async consent(lang){
++    const c=this.cfg();
++    if(APP.channel!=="release"){
++      if(await this.local(lang)!=="available"){
++        UI.modal({title:"الإملاء المحلي",body:"<p>النسخة التجريبية بتستخدم حزمة لغة مثبتة على الجهاز فقط. التحويل السحابي غير متاح.</p>"});
++        return null
++      }
++      if(c.mode==="local")return "local";
++      const choice=await UI.modal({title:"إملاء على الجهاز",body:"<p>راجع النص قبل إضافته. التطبيق لا يحفظ الصوت.</p>",
++        buttons:[{v:"local",t:"على الجهاز فقط"},{v:null,t:"رجوع"}]});
++      if(choice!=="local")return null;
++      await this.setCfg({mode:"local",at:U.now()});return "local"
++    }
++    if(c.mode)return c.mode;
+     const st=await this.local(lang),v=this.vendor(),onDevice=st==="available";
+     const r=await UI.modal({title:"🎤 الإملاء الصوتي — قبل أول استخدام",wide:true,body:
+       '<p>الإملاء بيحوّل كلامك لنص في خانة الملاحظات. التطبيق نفسه <b>ما بيسجّلش ولا بيحفظ أي صوت</b>، وبيحفظ النص بس بعد ما تراجعه وتدوس «إضافة».</p>'
+@@ -39,6 +52,7 @@ const Voice={
+     if(!this.supported()){UI.modal({title:"🎤 الإملاء مش متاح في المتصفح ده",body:'<p>المتصفح ده مفيهوش خدمة تحويل الكلام لنص.</p><p>البديل: ميكروفون الكيبورد بتاع الموبايل (زي Gboard على أندرويد أو الكيبورد على iPhone) بيكتب في أي خانة ملاحظات هنا. الكيبورد بيستخدم خدمة الشركة بتاعته، فنفس النصيحة: ما تقولش بيانات تعرّف بالطفل.</p>'});return}
+     const c=this.cfg(),lang=c.lang||"ar-EG",mode=await this.consent(lang);if(!mode)return;
+     let st=await this.local(lang);
++    if(APP.channel!=="release"&&st!=="available")return;
+     if(mode==="local"&&st!=="available"){
+       const R=this.Rec(),canInstall=st==="downloadable"&&typeof R.install==="function";
+       const r=await UI.modal({title:"🎤 التحويل على الجهاز مش جاهز",body:'<p>اخترت «على الجهاز بس»، وحزمة اللغة '+(canInstall?'مش متنزّلة لسه. التنزيل بيحصل مرة واحدة من '+E(this.vendor())+' (محتاج إنترنت)، وبعدها التحويل بيشتغل من غير إنترنت.':'مش متاحة في المتصفح ده.')+'</p><p class="muted small">تقدر تغيّر اختيارك لـ «أونلاين» من الإعدادات، أو تستخدم ميكروفون الكيبورد.</p>',
+@@ -66,7 +80,7 @@ const Voice={
+       bind:(m,close)=>{const $=s=>m.querySelector(s),txt=$("#vText"),stat=$("#vStatus"),inter=$("#vInterim");
+         const set=(s,cls)=>{stat.textContent=s;stat.className="vstat "+(cls||"")};
+         const ui=on=>{running=on;$("#vStart").hidden=on;$("#vStop").hidden=!on};
+-        const start=()=>{try{rec=new R();rec.lang=lang;rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;if(useLocal)rec.processLocally=true}catch(e){set("تعذّر تشغيل الإملاء: "+(e.message||e),"bad");return}
++        const start=()=>{try{rec=new R();rec.lang=lang;rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;if(useLocal){if(!("processLocally" in rec))throw Error("التعرف المحلي غير متاح");rec.processLocally=true;if(!rec.processLocally)throw Error("التعرف المحلي غير متاح")}}catch(e){set("تعذّر تشغيل الإملاء: "+(e.message||e),"bad");return}
+           final=txt.value;
+           rec.onstart=()=>{ui(true);set("بيسمع… اتكلم","on")};
+           rec.onresult=ev=>{let it="";for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i],t=r[0]&&r[0].transcript||"";
+@@ -102,7 +116,7 @@ Act.voiceReset=async()=>{await Voice.setCfg({mode:"",at:""});UI.toast("✓ ال
+   const ST={available:"متاح على الجهاز",downloadable:"ممكن تنزيله على الجهاز (مرة واحدة، محتاج إنترنت)",downloading:"بيتنزّل دلوقتي",unavailable:"مش متاح على الجهاز",unknown:"المتصفح ما بيقولش"};
+   const card=document.createElement("div");card.className="card";card.id="voiceCard";
+   card.innerHTML='<h2>🎤 الإملاء الصوتي</h2>'+(!sup?'<p>المتصفح ده مفيهوش خدمة تحويل الكلام لنص. البديل: ميكروفون الكيبورد بتاع الموبايل.</p>'
+-    :'<table class="t kv"><tr><td>القرار</td><td>'+(c.mode==="local"?"🔒 على الجهاز بس":c.mode==="online"?"🌐 أونلاين عند "+E(c.vendor||Voice.vendor())+" (بموافقتك "+E(U.fmtDT(c.at))+")":"لسه ما اتسألتش")+'</td></tr>'
++    :'<table class="t kv"><tr><td>القرار</td><td>'+(APP.channel!=="release"?"محلي فقط في النسخة التجريبية":c.mode==="local"?"🔒 على الجهاز بس":c.mode==="online"?"🌐 أونلاين عند "+E(c.vendor||Voice.vendor())+" (بموافقتك "+E(U.fmtDT(c.at))+")":"لسه ما اتسألتش")+'</td></tr>'
+     +'<tr><td>التحويل على الجهاز</td><td>'+E(ST[st]||st)+'</td></tr><tr><td>الصوت</td><td>التطبيق ما بيسجّلش ولا بيحفظ أي صوت — النص بس بعد مراجعتك</td></tr></table>'
+     +'<label class="f">لغة الإملاء<select id="vLang">'+Voice.LANGS.map(([k,t])=>'<option value="'+k+'"'+((c.lang||"ar-EG")===k?" selected":"")+'>'+E(t)+'</option>').join("")+'</select></label>'
+     +(c.mode?'<button class="btn sm ghost" data-a="voiceReset">مسح الموافقة (هتتسأل تاني)</button>':''));
+diff --git a/engineering/ASTRA-PLAN.md b/engineering/ASTRA-PLAN.md
+new file mode 100644
+index 0000000..6238aa7
+--- /dev/null
++++ b/engineering/ASTRA-PLAN.md
+@@ -0,0 +1,21 @@
++# AR | قرار الهندسة الأول • 19 ديسمبر 2026
++
++## أين نقف
++
++المرجع 93664dac906366f326f43e68d8c45aa42c988531، والتسليم 7d1e4adbce7984c5f184f27ed474822ac84ebd3d يضيف QA فقط. App1 مصدر الخطة والمكتبة، App2 مالك السجل المحلي والتحرير والتقارير، App3 استقبال وعرض وإشعارات. رفع الصفوف وفحص الإيصالات لا يحققان تنزيل التعديلات أو دمجها بين أجهزة الأخصائيين. الشيت ليس نسخة استعادة كاملة. ثبتنا بالبناء المعزول تطابق النسختين السابقتين. لا نشر من هنا.
++
++## التشخيص والاتجاه
++
++احتساب الحالة من نفس السجل مفيد ما دام السجل حاضرًا. الإزالة تفقد الدليل المحلي. لا يمكن للعداد وحده إثبات التطابق مع الشيت. نحتاج سجل عمليات مستقلًا عن عمر الصف وإقرارًا لكل وجهة، وفصل تقدم الهدف عن نصه. لا نغيّر التخزين أو بروتوكول الكتابة الآن. نقارن الشيت بالحالة المحلية في محاكي مع بيانات مؤقتة. نميز بين اختبار يكشف عيبًا واختبار قبول للإصلاح.
++
++## الدفعة الأولى
++
++1. كتابة اختبارات تفشل على المرجع عند غياب بصمة المصدر، طلب خط خارجي، الربط المباشر، أو السماح بالصوت السحابي في Trial. لا نغير App1 نفسه مطلقًا.
++2. التحقق من بايتات App1 قبل استخلاص المكتبة. إبقاء إصدار التشغيل المعتمد خارج التوزيع. منع اتصالات العرض غير الضرورية بالسياسة وبحذف مراجع الخط، وحجب الربط في واجهة العرض ومسار الكتابة والإرسال. السماح بالإملاء المحلي المثبت فقط في Trial مع مراجعة النص.
++3. إعادة الاختبار في Chrome محليًا وفي قياس شاشة هاتف، واختبار نسخة الاتصال في سياق يحجب الشبكة الخارجية. لا تعديل للتوقعات التاريخية.
++4. فحص الإخراج العام بقائمة سماح محلية صغيرة مغلقة افتراضيًا. إتاحة نتائج مجملة للمراجع دون نشر. الانتقال من اتفاق اختيار الملفات إلى فرض بوابة عن بعد يتطلب قرار إعدادات.
++5. تسجيل النتائج والمخاطر وخطة التحقق وتغليف أدلة محلية. يبقى main وQA نقطتي رجوع. لا تغييرات في الخادم أو مفاتيحه أو إعدادات الخدمات.
++
++## البدائل
++
++إخفاء البطاقة وحده يترك رابط QR والكتابة مباشرة. الاكتفاء بحظر الشبكة يترك كودًا محفوظًا وانطباع اتصال. نستخدم طبقتين. الخط المحلي المضمن يزيد الحجم ويحتاج مراجعة الترخيص، فنستخدم خطوط النظام في العرض حاليًا. تثبيت اسم الملف لا يكشف تغير المحتوى، فنثبت بصمة البايتات. لا نستخدم النسخة الحقيقية في Pages.
+diff --git a/engineering/DECISIONS.md b/engineering/DECISIONS.md
+new file mode 100644
+index 0000000..69436da
+--- /dev/null
++++ b/engineering/DECISIONS.md
+@@ -0,0 +1,28 @@
++# AR / AAR • سجل المسؤوليات والقرارات
++
++19 ديسمبر 2026 • فرع تطوير محلي. لا تغيير في الملكية أو الترخيص. Designed & Developed by Ahmed Rabie.
++
++## قرارات منفذة
++
++- مرجع المقارنة main عند 93664da وQA عند 7d1e4ad. استُخدم worktree منفصل. لا دفع ولا تغيير في قواعد GitHub.
++- فُرضت بصمة App1 عند البناء قبل تقييم المكتبة. تغيير المرجع يحتاج قرارًا مكتوبًا منفصلًا.
++- عزل Trial يشمل مصادر الخطوط والتقارير، الربط، ومسار الإملاء المحلي. اختبارات الصوت بمحاكاة وليست تسجيلًا أو تقييم دقة.
++- وافق محمود صراحة على تعليق الحذف النهائي لحين تأكيد الشيت في فرع التطوير فقط. لا يشمل القرار تغيير سياسات الدمج والاستبدال أو قبول الكتابة القادمة من أجهزة أخرى.
++- الحذف المؤكد يعني قبول كتابة لنفس الوجهة والمعرّف والمراجعة من طلب حذف محدد. لا يوجد حذف نهائي تلقائي. عند غياب الدليل يمنع التنفيذ. يصلح زر الاسترجاع الموجود للتراجع ويُنشئ مراجعة جديدة. الاختبار يثبت الاسترجاع المحلي ولا يضمن انعكاسه الفوري عند المشرف.
++- التغييرات في workflow اقتراح محلي. أبقينا docs/index.html نسخة تاريخية كما هي. لا تستخدمها لاختبار فرع التطوير. لم تُشغل نسخة GitHub Actions الجديدة عن بعد.
++
++## سجل العمل التالي
++
++- P0 • موافقة المالك مطلوبة على حجز نسخ الدمج خارج المزامنة، المعاينة والتوقف عند فشل اللقطة، وخطة إبقاء السجل مستقلاً عن الاستبدال. اختبر فشل كل خطوة من commit إلى إعادة تحميل الفهارس.
++- P0 • L1 يتطلب اتفاق عميل وخادم على نسخة الأساس وإيصال صريح للحذف والتحقق منه، مع رفض قديم دون إسقاط التعديلات. لا يمكن ضمانه بإضافة عداد في الجهاز.
++- P1 • في 1.4.0 وما تلاه افحص Library.merge في core.js عند تعارض نسختين لهما نفس المعرّف. يفوز رقم الإصدار أو التوقيت. ليس هناك عرض للفرق. اختبر تساوي الإصدار مع جهازين بوقتين مختلفين. قارن نسخة النشاط في السجل قبل وبعد.
++- P1 • ui1.js عند 174 و222 يرسم علامة المراجعة بناءً على وجود reviewedBy. أهلية إعادة المراجعة تفحص وقت التعديل أيضًا. يلزم اختبار تعديل من أخصائي آخر بعد الاعتماد وربط المراجعة بمراجعة الجلسة. لا نعدّ العلامة دليلا على مراجعة التعديل الأخير.
++- P1 • copyLast في ui1.js عند 379–383 ينسخ معرفات الأهداف من آخر جلسة. اختبر هدفًا محذوفًا وخطة جديدة وموظفًا موقوفًا. هذه مخاطر قراءة كود، وليست حالات أُعيد إنتاجها هنا.
++- P1 • تأخر الفحص مع الإرسال المتكرر، انقطاع قراءة IndexedDB الأولى، اختلاف التبويبات، وعمر pending. لا تستخدم healthy كدليل وصول. يوضع حد بعد اختبار 50 و100 و500 ومعرفة زمن العمل الفعلي.
++- P1 • اختبر حذف آخر جلسة ثم إعادة استيراد جلسة قديمة بنفس المعرّف. يجب ألا يعاد استخدام إيصال سابق عند اختلاف المحتوى. تحقّق من التشفير وتغييره أثناء المعاملة ومن تتبع كل وجهة بعد تبديل الربط.
++- P1 • صلاحيات المركز، توزيع مفاتيح المشرف وقنوات الصوت وحماية الفرع تتطلب مراجعة قبل السماح لجهة خارجية. سجل الأدوار على الجهاز ليس بديلًا عن صلاحية خادمية.
++- P2 • اختبر سرعة التبديل بين الأطفال، استعادة مسودة بعد قفل الهاتف، ملخص آخر جلسة، والإملاء المصري على منصات متعددة. قس الأخطاء في كلمات مهمة للمختص مع نص مصطنع ودون حفظ الصوت.
++
++## رجوع ومراجعة
++
++راجِع اختبارات الفشل في e4145e1 و65a5e82، وبعدها 33b62e5 للعزل و7fb1c4e لحماية الحذف وb462807 لتدقيق الصوت وتجهيز CI. لا تدمج قبل مراجعة مستقلة وقرار المالك. لا تراجع قواعد البيانات بإعادة الكود القديم على ملفات مستخدمة.
+diff --git a/tests/check_trial.py b/tests/check_trial.py
+index ee52e10..019d89e 100644
+--- a/tests/check_trial.py
++++ b/tests/check_trial.py
+@@ -1,37 +1,100 @@
+-"""Smoke-test the exact Pages artifact with a fresh Chrome profile."""
+-from functools import partial
+-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+-from threading import Thread
+-
++"""Check built trial in a new profile. External traffic always intercepted."""
++from pathlib import Path
+ from playwright.sync_api import sync_playwright
+ 
+ 
+ def check(origin):
+-    errors = []
++    html = Path("site/index.html").read_bytes()
++    failures = []
++    def expect(label, passed):
++        print("PASS" if passed else "FAIL", label)
++        if not passed:
++            failures.append(label)
++
+     with sync_playwright() as pw:
+         browser = pw.chromium.launch(channel="chrome")
+-        page = browser.new_page()
+-        page.on("pageerror", lambda err: errors.append(str(err)))
+-        page.route("**/*", lambda route: route.continue_()
+-                   if route.request.url.startswith(origin) else route.abort())
+-        response = page.goto(origin)
+-        assert response.ok
+-        csp = page.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content")
+-        assert "connect-src 'none'" in [s.strip() for s in csp.split(";")]
+-        page.locator("#view").get_by_text("طفل جديد", exact=False).first.wait_for(timeout=15000)
+-        assert page.evaluate("ARST.APP.channel") == "trial"
+-        assert page.evaluate("ARST.DB.name") == "ar_session_tracker__trial"
+-        assert page.evaluate("ARST.Sync.on()") is False
+-        assert not errors, errors
+-        print("Trial home, storage isolation and disabled sheet sync verified")
++        for width in [1280, 390]:
++            errors, outgoing = [], []
++            page = browser.new_page(viewport={"width": width, "height": 844},
++                                    is_mobile=width == 390, has_touch=width == 390,
++                                    service_workers="block")
++            page.on("pageerror", lambda err: errors.append(str(err)))
++
++            def guard(route):
++                if route.request.url == origin:
++                    return route.fulfill(body=html, content_type="text/html; charset=utf-8")
++                outgoing.append(route.request.resource_type)
++                route.abort()
++
++            page.route("**/*", guard)
++            response = page.goto(origin)
++            expect("load", response.ok)
++            page.locator("#view").get_by_text("طفل جديد", exact=False).first.wait_for(timeout=15000)
++            csp = page.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content")
++            expect("CSP", "connect-src 'none'" in [s.strip() for s in csp.split(";")])
++            expect("storage", page.evaluate("ARST.APP.channel==='trial' && ARST.DB.name==='ar_session_tracker__trial' && !ARST.Sync.on()"))
++            expect("no remote fonts in app or report templates",
++                   all(host not in response.text() for host in ["fonts.googleapis.com", "fonts.gstatic.com"]))
++            page.evaluate("ARST.UI.go('#/settings')")
++            page.wait_for_selector("#voiceCard", state="attached")
++            expect("no pairing form", page.locator("#syncCode,[data-a=syncPair]").count() == 0)
++            # Local ASR simulation only. Never access the microphone.
++            page.evaluate("""async()=>{
++              const V=ARST.Voice;
++              V.Rec=()=>class FakeRecognition {
++                constructor(){this.processLocally=false}
++                start(){
++                  if(!this.processLocally || this.lang!=='ar-EG')throw Error('local ar-EG required');
++                  this.onstart();
++                  const row=[{transcript:'نص للتجربة'}];row.isFinal=true;
++                  this.onresult({resultIndex:0,results:[row]});this.onend();
++                }
++              };
++              V.cfg=()=>({mode:'local',lang:'ar-EG'});
++              V.local=async()=> 'available';
++              const t=document.createElement('textarea');t.id='testNote';document.body.appendChild(t);
++              await V.open(t,'تجربة');
++            }""")
++            page.locator("#vStart").click(timeout=5000)
++            expect("Egyptian text waits for review", page.locator("#vText").input_value()=="نص للتجربة"
++                   and not page.locator("#testNote").input_value())
++            page.locator("#vText").fill("نص بعد المراجعة")
++            page.locator("#vAdd").click()
++            expect("only reviewed text appended", page.locator("#testNote").input_value()=="نص بعد المراجعة")
++            info = page.evaluate("""async()=>{
++              const {Sync:S,Meta:M,Voice:V}=ARST;
++              const u='https://script.google.com/macros/s/FAKE_LOCAL_TEST/exec';
++              const t='x'.repeat(30);
++              const code='AR1.'+btoa(JSON.stringify({u,t})).replace(/=+$/,'');
++              let blocked=false;
++              try{await S.pair({url:u,token:t})}catch(e){blocked=true}
++              const stored=!!M.get("sync",null);
++              await M.set('sync',{enabled:true,url:u,token:t});
++              const active=S.on();
++              let sent=false;S.transport={...S.transport,post:async()=>{sent=true;throw Error('mock')}};
++              try{await S.send('ping',[])}catch(e){}
++              await M.set('sync',null);
++              V.cfg=()=>({mode:'online',lang:'ar-EG'});
++              V.supported=()=>true;V.local=async()=> 'unavailable';
++              let cloud=false;V.panel=(target,label,lang,local)=>{cloud=!local};
++              const modal=ARST.UI.modal;ARST.UI.modal=async()=>null;
++              await V.open(document.createElement('textarea'),'test');
++              ARST.UI.modal=modal;
++              return {blocked,stored,active,sent,cloud,code}
++            }""")
++            expect("pair API refuses and writes nothing", info["blocked"] and not info["stored"])
++            expect("stale pairing ignored", not info["active"] and not info["sent"])
++            expect("no cloud speech fallback", not info["cloud"])
++            page.evaluate("code=>ARST.UI.go('#/pair/'+code)", info["code"])
++            page.wait_for_function("!location.hash.includes('AR1.') && !document.querySelector('#syncCode') || !!document.querySelector('.pairc')")
++            expect("pair link cleared", "AR1." not in page.url and not page.locator(".pairc").count())
++            expect("zero external requests", not outgoing)
++            expect("no JS errors", not errors)
++            page.context.close()
+         browser.close()
++    if failures:
++        raise RuntimeError(str(failures))
+ 
+ 
+ if __name__ == "__main__":
+-    handler = partial(SimpleHTTPRequestHandler, directory="site")
+-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+-        Thread(target=server.serve_forever, daemon=True).start()
+-        try:
+-            check(f"http://127.0.0.1:{server.server_port}/")
+-        finally:
+-            server.shutdown()
++    check("http://127.0.0.1:8786/")
+diff --git a/tests/observe_sync.py b/tests/observe_sync.py
+new file mode 100644
+index 0000000..b3995cd
+--- /dev/null
++++ b/tests/observe_sync.py
+@@ -0,0 +1,93 @@
++"""Diagnostic, not an acceptance test. All records and credentials are disposable.
++Execute from repository root with a local release-channel file path.
++"""
++import json
++import hashlib
++import subprocess
++import sys
++from pathlib import Path
++from playwright.sync_api import sync_playwright
++
++NODE = """
++const {makeContext,sheetDump}=require('./tests/lab/harness/gas_mock.js');
++const ctx=makeContext('App3/apps-script-c3',{execUrl:'https://script.google.com/macros/s/TEST_ONLY_0123456789/exec'});
++ctx.setup();
++console.log(JSON.stringify(ctx.createPairing({specialist:'اختبار وهمي',centerId:'nextstep'}).code));
++require('readline').createInterface({input:process.stdin}).on('line',line=>{
++ if(line==='null'){
++   const rows=sheetDump(ctx)['الجلسات'].slice(1);
++   console.log(JSON.stringify({rows:rows.length,active:rows.filter(r=>r.includes('نشطة')).length}));
++ } else console.log(ctx.doPost({postData:{contents:line}}).getContent());
++});
++"""
++SCENARIO = """async ([code,mode])=>{
++ const {Repo:R,Backup:B,Sync:S,U,DB,Codec}=ARST;
++ S.kick=()=>{}; // deterministic manual flush
++ await S.pair(S.decode(code));
++ S.transport={post:(_,b)=>window.mockPost(b)};
++ const retain=mode.endsWith('-retain');
++ if(mode==='encrypted')Object.assign(Codec,{enabled:true,pass:'synthetic only',salt:Codec.newSalt()});
++ const session={id:'fake-session-001',childId:'ar:test:fake001',date:U.today(),time:'10:00',
++   attendance:'present',nonce:'synthetic',activities:[],notes:'وهمي'};
++ if(retain)await R.saveSession({...session,id:'keep-fake',nonce:'keep'},{isNew:true});
++ const previous=(await B.dump()).data;
++ await R.saveSession(session,{isNew:true});
++ await S.loadRevs();
++ const healthyPending=S.healthy();
++ await S.run(true);
++ const before=await window.mockPost(null);
++ if(before.active!==(retain?2:1)||!S.allDelivered())throw Error('initial delivery failed '+JSON.stringify(S.state()));
++ let conflicts=null, safety=null, held=false;
++ if(mode.startsWith('purge')){
++    await R.setDeleted('sessions',session.id,true,'session');
++    try{await R.purge('sessions',session.id,'session')}catch(e){if(e.code!=='DELETE_NOT_CONFIRMED')throw e;held=true}
++ } else if(mode.startsWith('replace')){
++    B.snapshot=async()=>null; // simulate storage failure
++    safety=(await B.restore({},'replace',null,previous)).safety;
++ } else {
++    const incoming=(await B.dump()).data;
++    const alt=await Codec.dec(incoming.sessions[0].p);
++    alt.notes='نسخة بديلة وهمية';
++    incoming.sessions[0].p=await Codec.enc(alt);
++    conflicts=(await B.restore({},'merge',null,incoming)).conflicts;
++ }
++ await S.run(true);await S.refresh();
++ const state=S.state();
++ return {mode,before,held,healthyPending,conflicts,safety,after:await window.mockPost(null),
++   local:state.c.total,status:state.k,summary:S.summary(state,false),pending:state.c.pending};
++}"""
++
++
++def observe(browser, html, mode, scenario=SCENARIO):
++    with subprocess.Popen(["node", "-e", NODE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
++                          encoding="utf8") as proc:
++        try:
++            code = json.loads(proc.stdout.readline())
++
++            def post(data):
++                proc.stdin.write(json.dumps(data)+"\n")
++                proc.stdin.flush()
++                return json.loads(proc.stdout.readline())
++
++            page = browser.new_page(service_workers="block")
++            page.expose_function("mockPost", post)
++            url = "http://127.0.0.1:8897/"
++            page.route("**/*", lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8")
++                       if route.request.url == url else route.abort())
++            page.goto(url)
++            page.locator("#view").get_by_text("طفل جديد", exact=False).first.wait_for()
++            result = page.evaluate(scenario, [code, mode])
++            page.context.close()
++            return result
++        finally:
++            proc.terminate()
++
++
++if __name__ == "__main__":
++    data = Path(sys.argv[1]).read_bytes()
++    print(hashlib.sha256(data).hexdigest())
++    with sync_playwright() as pw:
++        browser = pw.chromium.launch(channel="chrome")
++        for mode in ("purge", "replace", "merge", "encrypted", "purge-retain", "replace-retain"):
++            print(json.dumps(observe(browser, data, mode), ensure_ascii=False))
++        browser.close()
+diff --git a/tests/qa_export.py b/tests/qa_export.py
+new file mode 100644
+index 0000000..b9524c9
+--- /dev/null
++++ b/tests/qa_export.py
+@@ -0,0 +1,55 @@
++"""Offline allowlist. Never copy inputs to the handoff or upload anything."""
++import argparse
++import json
++from pathlib import Path
++
++EXPECTED = {f"G{i:02}" for i in range(1, 22)}
++
++
++def canonical(rows):
++    if set(rows) != EXPECTED or any(type(value) is not bool for value in rows.values()):
++        raise ValueError("Expected exactly G01-G21 as booleans")
++    return (json.dumps(rows, sort_keys=True, indent=2) + "\n").encode("ascii")
++
++
++def validate(folder):
++    path = folder / "summary.json"
++    if (folder.is_symlink() or set(folder.iterdir()) != {path} or path.is_symlink()
++            or not path.is_file() or getattr(folder, 'is_junction', lambda: False)()):
++        raise ValueError("Only summary.json is allowed")
++    raw = path.read_bytes()
++    if raw != canonical(json.loads(raw)):
++        raise ValueError("Noncanonical or unexpected data")
++
++
++def export(paths, dest):
++    rows = {}
++    for src in paths:
++        data = json.loads(src.read_bytes())
++        if data.get("errors") != [] or not EXPECTED.intersection(data):
++            raise ValueError("Missing results or page errors")
++        for case in EXPECTED.intersection(data):
++            row = data[case]
++            checks = row.get("checks")
++            if (case in rows or "error" in row or "skipped" in row or not checks
++                    or not isinstance(checks, dict)
++                    or any(type(v) is not bool for v in checks.values())
++                    or row.get("ok") is True and not all(checks.values())):
++                raise ValueError(f"Unusable or repeated case {case}")
++            rows[case] = row["ok"]
++    output = canonical(rows)
++    dest.mkdir(exist_ok=False)
++    with (dest / "summary.json").open("xb") as f:
++        f.write(output)
++    validate(dest)
++
++
++if __name__ == "__main__":
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("directory", type=Path)
++    cli.add_argument("results", nargs="*", type=Path, help="Omit to check existing export")
++    args = cli.parse_args()
++    if args.results:
++        export(args.results, args.directory)
++    else:
++        validate(args.directory)
+diff --git a/tests/run_c31_local.py b/tests/run_c31_local.py
+new file mode 100644
+index 0000000..152dab6
+--- /dev/null
++++ b/tests/run_c31_local.py
+@@ -0,0 +1,45 @@
++"""Run existing C31 in a fresh local emulator. Launch from repository root."""
++import os, pathlib, sys, tempfile, shutil, runpy, hashlib, json
++P = pathlib.Path
++lab = P(tempfile.mkdtemp(prefix="ar-lab-")).resolve()
++print(lab, flush=True)
++os.environ["AR_LAB"] = lab.as_posix()
++for src, dest in [('tests/lab/harness','harness'),('tests/lab/fonts','fonts'),
++                  ('App3/apps-script-c3','gas'),('App3/apps-script-c3','gas-s3'),
++                  ('App3/apps-script-1.0.0','gas-s1')]:
++    shutil.copytree(src, lab/dest)
++(lab/'site/app2').mkdir(parents=True)
++app = P('App2/source/dist/AR-Session-Tracker.html')
++print(hashlib.sha256(app.read_bytes()).hexdigest(), flush=True)
++shutil.copyfile(app, lab/'site/app2/index.html')
++sys.path.insert(0, str(lab/'harness'))
++import lab as harness
++# Optional isolated shards have separate browser profiles, emulator and ports.
++channel = int(os.environ.get("AR_LAB_SLOT", "0"))
++assert 0 <= channel <= 10
++harness.APORT += 100*channel
++harness.GPORT += 100*channel
++harness.GAS = f"http://127.0.0.1:{harness.GPORT}"
++harness.BASE2 = f"http://127.0.0.1:{harness.APORT}/app2/index.html"
++
++if sys.platform == 'win32':
++    harness.CHROME = os.environ['ProgramFiles'] + '/Google/Chrome/Application/chrome.exe'
++# Each fresh device gets a new profile. Reopen uses its latest profile.
++original = harness.Device.__init__
++profiles = {}
++def isolated(self, pw, name, mobile=True, fresh=True):
++    if fresh:
++        profiles[name] = tempfile.mkdtemp(dir=lab/'profiles')
++    harness.PROF = profiles[name]
++    original(self, pw, name, mobile, fresh=False)
++harness.Device.__init__ = isolated
++try:
++    runpy.run_path('tests/c31/test_c31.py',run_name='__main__')
++finally:
++    harness.gas_stop()
++results = json.loads((lab/'out/results-c31.json').read_text(encoding='utf8'))
++full = {f"G{i:02}" for i in range(1, 22)}
++wanted = set(sys.argv[1:]) or full
++if not wanted <= full or results["errors"] or any(
++        results.get(k, {}).get("ok") is not True for k in wanted):
++    sys.exit(1)
+diff --git a/tests/test_delete_ack.py b/tests/test_delete_ack.py
+new file mode 100644
+index 0000000..e059115
+--- /dev/null
++++ b/tests/test_delete_ack.py
+@@ -0,0 +1,78 @@
++"""Deletion contract in a disposable profile with the local C3 emulator."""
++from pathlib import Path
++import sys
++import json
++from playwright.sync_api import sync_playwright
++from observe_sync import observe
++
++CONTRACT = """async ([code,mode])=>{
++ const {Repo:R,DB,Sync:S,Meta:M,U}=ARST;
++ S.kick=()=>{};
++ const linked=mode!=='offline-only';
++ if(linked)await S.pair(S.decode(code));
++ S.transport={post:(_,body)=>window.mockPost(body)};
++ const id='test-session',childId='ar:test:child';
++ const purge=()=>R.purge('sessions',id,'session');
++ await R.saveChild({id:childId,name:'اختبار وهمي'},{isNew:true});
++ await R.saveSession({id,childId,nonce:'unique',date:U.today(),activities:[]},{isNew:true});
++ if(linked&&mode!=='unlink-before-send'){
++   await S.run(true);
++   if((await window.mockPost(null)).active!==1)throw Error('fixture missing');
++ }
++ if(mode!=='child-active')await R.setDeleted('sessions',id,true,'session');
++ if(mode.startsWith('child'))await R.setDeleted('children',childId,true,'child');
++ if(['confirmed','child-confirmed','restore-again','scope-change','diverged','unpaired'].includes(mode)){
++    await S.run(true);
++    if((await window.mockPost(null)).active!==0)throw Error('mock deletion missing');
++ }
++ if(mode==='scope-change'){
++   const cfg=S.cfg();
++   await M.set('sync',{...cfg,url:cfg.url+'changed'});
++ }
++ if(mode==='diverged'){
++   const ack=await DB.get('sync',id);await S.record([{...ack,div:1}]);
++ }
++ if(mode==='restore-again'){
++    await R.setDeleted('sessions',id,false,'session');
++    await R.setDeleted('sessions',id,true,'session');
++ }
++ if(mode==='unpaired'||mode==='unlink-pending'||mode==='unlink-before-send')await S.unpair();
++ if(['same','rejected','wrong-rev','unknown','negative-match'].includes(mode)){
++   S.transport={post:async(_,body)=>({ok:true,acks:body.sessions.map(p=>({
++     id:p.id,rev:mode==='wrong-rev'?42:p.rev,status:['negative-match','wrong-rev'].includes(mode)?'updated':mode,
++     match:mode!=='negative-match',serverRev:p.rev
++   }))})};
++   await S.run(true);
++ }
++ let error='';
++ try{if(mode.startsWith('child'))await R.purgeChild(childId);else await purge()}
++ catch(e){error=e.code||e.message}
++ const child=!!await DB.get('children',childId),rec=await DB.get('sessions',id);
++ let undo=false;
++ if(mode==='pending'&&rec){
++    await R.setDeleted('sessions',id,false,'session');
++    undo=!(await DB.get('sessions',id)).del;
++ }
++ return {mode,error,reported:S.stateOf(id,2),kept:!!rec,child,undo};
++}"""
++
++if __name__ == "__main__":
++    data=Path(sys.argv[1]).read_bytes()
++    failed=[]
++    with sync_playwright() as pw:
++        browser=pw.chromium.launch(channel="chrome")
++        for case in sys.argv[2:] or ("pending","confirmed","restore-again","scope-change","diverged","same",
++                     "rejected","wrong-rev","unknown","offline-only","unpaired","unlink-pending",
++                     "child-pending","child-active","child-confirmed","unlink-before-send","negative-match"):
++            r=observe(browser,data,case,CONTRACT)
++            block=case not in ("confirmed","offline-only","unpaired","child-confirmed")
++            ok=(r["kept"]==block and r["child"]==(case!="child-confirmed")
++                and r["error"]==("DELETE_NOT_CONFIRMED" if block else "")
++                and (case!="pending" or r["undo"])
++                and (case not in ("wrong-rev","negative-match","same") or r["reported"]!="delivered"))
++            print("PASS" if ok else "FAIL",json.dumps(r),flush=True)
++            if not ok:
++                failed.append(case)
++        browser.close()
++    if failed:
++        sys.exit(str(failed))
+diff --git a/tests/test_qa_export.py b/tests/test_qa_export.py
+new file mode 100644
+index 0000000..7c264ba
+--- /dev/null
++++ b/tests/test_qa_export.py
+@@ -0,0 +1,69 @@
++"""Negative controls for the only public QA export supported by this tool."""
++import json
++from pathlib import Path
++import tempfile
++import unittest
++from qa_export import export, validate
++
++
++class ExportTests(unittest.TestCase):
++    def setUp(self):
++        tmp = tempfile.TemporaryDirectory()
++        self.addCleanup(tmp.cleanup)
++        self.base = Path(tmp.name)
++        self.src = self.base / 'input.json'
++        self.dest = self.base / 'review'
++        self.raw = {f'G{i:02}': {'ok':True, 'checks':{'a':True}, 'notes':'private fixture'} for i in range(1,22)}
++        self.raw['errors'] = []
++
++    def write(self):
++        self.src.write_text(json.dumps(self.raw), encoding='utf8')
++        export([self.src], self.dest)
++
++    def test_allow_only_typed_results(self):
++        self.raw['G01']['ok'] = False
++        self.write()
++        self.assertEqual(json.loads((self.dest/'summary.json').read_bytes())['G01'], False)
++        self.assertNotIn('private', (self.dest/'summary.json').read_text())
++        validate(self.dest)
++
++    def test_unexpected_file_even_inside_nested_directory(self):
++        self.write()
++        (self.dest/'data').mkdir()
++        (self.dest/'data'/'backup.arbak').write_text("synthetic")
++        with self.assertRaises(ValueError):
++            validate(self.dest)
++
++    def test_incomplete_results(self):
++        del self.raw['G20']
++        with self.assertRaises(ValueError):
++            self.write()
++
++    def test_unexpected_values(self):
++        self.raw['G01']['ok'] = 'private fixture'
++        with self.assertRaises(ValueError):
++            self.write()
++
++    def test_page_error(self):
++        self.raw['errors'] = ['synthetic']
++        with self.assertRaises(ValueError):
++            self.write()
++
++    def test_false_success(self):
++        self.raw['G02']['checks']['a'] = False
++        with self.assertRaises(ValueError):
++            self.write()
++
++    def test_duplicate_shard(self):
++        self.write()
++        with self.assertRaises(ValueError):
++            export([self.src,self.src], self.base/'another')
++
++    def test_overwrite(self):
++        self.write()
++        with self.assertRaises(FileExistsError):
++            self.write()
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/tests/test_source_pin.py b/tests/test_source_pin.py
+new file mode 100644
+index 0000000..277ee6a
+--- /dev/null
++++ b/tests/test_source_pin.py
+@@ -0,0 +1,31 @@
++"""Build contract. Only mutate disposable copies of the approved bytes."""
++import os
++import subprocess
++import sys
++import tempfile
++import unittest
++from pathlib import Path
++
++
++class SourceTest(unittest.TestCase):
++    def test_changed_reference_rejected_before_build(self):
++        with tempfile.TemporaryDirectory() as td:
++            base = Path(td)
++            original = next(Path("App1-Sensory-Assessment").glob("*v9.1.0.html"))
++            copy = base / "fixture.html"
++            copy.write_bytes(original.read_bytes() + b"\n")
++            # Isolate any output even when running against an unguarded builder.
++            import shutil
++            shutil.copytree("App2/source", base / "source", ignore=shutil.ignore_patterns("dist*"))
++            for channel in ("trial", "release"):
++                with self.subTest(channel=channel):
++                    run = subprocess.run([sys.executable, "-O", str(base/"source/build.py")],
++                                         env=dict(os.environ, AR_CHANNEL=channel, AR_APP1=str(copy)),
++                                         capture_output=True)
++                    self.assertNotEqual(run.returncode, 0)
++                    self.assertIn(b"APP1_SHA256_MISMATCH", run.stderr)
++                    self.assertFalse(list((base/"source").glob("dist*/*.html")))
++
++
++if __name__ == "__main__":
++    unittest.main()

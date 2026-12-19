@@ -1,0 +1,22 @@
+{
+  "time": "2026-12-19T01:36:47.3795701Z",
+  "visibility": "public",
+  "protected": false,
+  "head": "93664dac906366f326f43e68d8c45aa42c988531",
+  "pages": "workflow",
+  "url": "https://mahmoudrabee.github.io/ar-system/",
+  "status": "built",
+  "sha256": "CC3885CA17B91876064854301EF6BCC28564A0A153CAE80C1239519510295059",
+  "runs": [
+    {
+      "id": 50146717662,
+      "head_sha": "93664dac906366f326f43e68d8c45aa42c988531",
+      "conclusion": "success"
+    },
+    {
+      "id": 50145137958,
+      "head_sha": "0dc0b7fbc30118f74f5f97d08f0ec7589c8bcf53",
+      "conclusion": "success"
+    }
+  ]
+}

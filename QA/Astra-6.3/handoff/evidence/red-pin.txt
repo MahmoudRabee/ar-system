@@ -1,0 +1,23 @@
+FF
+======================================================================
+FAIL: test_changed_reference_rejected_before_build (__main__.SourceTest.test_changed_reference_rejected_before_build) (channel='trial')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_source_pin.py", line 25, in test_changed_reference_rejected_before_build
+    self.assertNotEqual(run.returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_changed_reference_rejected_before_build (__main__.SourceTest.test_changed_reference_rejected_before_build) (channel='release')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_source_pin.py", line 25, in test_changed_reference_rejected_before_build
+    self.assertNotEqual(run.returncode, 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+----------------------------------------------------------------------
+Ran 1 test in 1.396s
+
+FAILED (failures=2)

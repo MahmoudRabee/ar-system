@@ -1,0 +1,7 @@
+9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687
+{"mode": "purge", "before": {"rows": 1, "active": 1}, "held": true, "healthyPending": true, "conflicts": null, "safety": null, "after": {"rows": 1, "active": 0}, "local": 1, "status": "ok", "summary": "☁️ كل الجلسات وصلت للمشرف.", "pending": 0}
+{"mode": "replace", "before": {"rows": 1, "active": 1}, "held": false, "healthyPending": true, "conflicts": null, "safety": null, "after": {"rows": 1, "active": 1}, "local": 0, "status": "ok", "summary": "☁️ متصل بالمشرف — مفيش جلسات لسه.", "pending": 0}
+{"mode": "merge", "before": {"rows": 1, "active": 1}, "held": false, "healthyPending": true, "conflicts": 1, "safety": null, "after": {"rows": 2, "active": 2}, "local": 2, "status": "ok", "summary": "☁️ كل الجلسات وصلت للمشرف.", "pending": 0}
+{"mode": "encrypted", "before": {"rows": 1, "active": 1}, "held": false, "healthyPending": true, "conflicts": 0, "safety": null, "after": {"rows": 1, "active": 1}, "local": 1, "status": "ok", "summary": "☁️ كل الجلسات وصلت للمشرف.", "pending": 0}
+{"mode": "purge-retain", "before": {"rows": 2, "active": 2}, "held": true, "healthyPending": true, "conflicts": null, "safety": null, "after": {"rows": 2, "active": 1}, "local": 2, "status": "ok", "summary": "☁️ كل الجلسات وصلت للمشرف.", "pending": 0}
+{"mode": "replace-retain", "before": {"rows": 2, "active": 2}, "held": false, "healthyPending": true, "conflicts": null, "safety": null, "after": {"rows": 2, "active": 2}, "local": 1, "status": "ok", "summary": "☁️ كل الجلسات وصلت للمشرف.", "pending": 0}

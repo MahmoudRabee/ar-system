@@ -1,0 +1,6 @@
+36ac237ebf81a5d4e0973b0be9bfdcf0c145b641 Record approval boundary, unresolved risks and engineering handoff
+b4628070944c23e509938a797b18f39ef0b5d5b6 Verify reviewed local dictation and gate future trial artifacts with emulator checks
+7fb1c4ef3468b4a88a5b7303012a2fd05e175c05 Hold linked session and child purges until matching deletion write receipt
+65a5e82322d104a11efa2290dec0cc4bdb8894d7 Reproduce premature deletion, unlink and child cascade cases in the C3 emulator
+33b62e5a66a9de71d33cf3ad8b70e94c5136f92a Pin assessment source, isolate Trial and capture independent sync diagnostics
+e4145e1309978070bc53c220b2a81b7dc2ef70bb Define Astra intake scope and reproduce unpinned builds and Trial boundary failures

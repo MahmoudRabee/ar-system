@@ -1,0 +1,29 @@
+PASS load
+PASS CSP
+PASS storage
+FAIL no remote fonts in app or report templates
+FAIL no pairing form
+FAIL pair API refuses and writes nothing
+FAIL stale pairing ignored
+FAIL no cloud speech fallback
+FAIL pair link cleared
+FAIL zero external requests
+PASS no JS errors
+PASS load
+PASS CSP
+PASS storage
+FAIL no remote fonts in app or report templates
+FAIL no pairing form
+FAIL pair API refuses and writes nothing
+FAIL stale pairing ignored
+FAIL no cloud speech fallback
+FAIL pair link cleared
+FAIL zero external requests
+PASS no JS errors
+Traceback (most recent call last):
+  File "<repo>\tests\check_trial.py", line 77, in <module>
+    check("http://127.0.0.1:8786/")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\tests\check_trial.py", line 73, in check
+    raise RuntimeError(str(failures))
+RuntimeError: ['no remote fonts in app or report templates', 'no pairing form', 'pair API refuses and writes nothing', 'stale pairing ignored', 'no cloud speech fallback', 'pair link cleared', 'zero external requests', 'no remote fonts in app or report templates', 'no pairing form', 'pair API refuses and writes nothing', 'stale pairing ignored', 'no cloud speech fallback', 'pair link cleared', 'zero external requests']

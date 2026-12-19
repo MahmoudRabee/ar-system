@@ -1,0 +1,299 @@
+{
+ "dir": "App3/apps-script-c3",
+ "started": "2026-12-19T12:23:39.026Z",
+ "tests": [
+  {
+   "name": "U1 insert: inserted, match true, stored.rev, stored.mine, sync.api 2",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "acks": [
+     {
+      "id": "s-u1",
+      "rev": 2,
+      "status": "inserted",
+      "match": true,
+      "stored": {
+       "rev": 2,
+       "upd": "2026-12-10 10:00:00",
+       "at": "2026-12-19 14:23:39",
+       "mine": true
+      }
+     }
+    ],
+    "alerts": 0,
+    "serverTime": "2026-12-19T12:23:39.100Z",
+    "pairing": {
+     "id": "P-F95D80",
+     "specialist": "أ/ اختبار C3 (وهمي)",
+     "center": "NextStep"
+    },
+    "sheet": "AR — متابعة الجلسات (تجربة)",
+    "app": {
+     "name": "AR Live Sync",
+     "version": "1.1.0-c3-dev"
+    },
+    "sync": {
+     "api": 2
+    }
+   }
+  },
+  {
+   "name": "U2 resend same stamp: same, match true, sessions sheet unchanged",
+   "pass": true,
+   "detail": {
+    "id": "s-u2",
+    "rev": 2,
+    "status": "same",
+    "serverRev": 2,
+    "match": true,
+    "stored": {
+     "rev": 2,
+     "upd": "2026-12-10 10:00:00",
+     "at": "2026-12-19 14:23:39",
+     "mine": true
+    }
+   }
+  },
+  {
+   "name": "U3 same rev other stamp: same, match false, stored = A's stamp, mine false, nothing written",
+   "pass": true,
+   "detail": {
+    "id": "s-u3",
+    "rev": 2,
+    "status": "same",
+    "serverRev": 2,
+    "match": false,
+    "stored": {
+     "rev": 2,
+     "upd": "2026-12-10 10:00:00",
+     "at": "2026-12-19 14:23:39",
+     "mine": false
+    }
+   }
+  },
+  {
+   "name": "U4 older: older, match false, stored.rev 3",
+   "pass": true,
+   "detail": {
+    "id": "s-u4",
+    "rev": 2,
+    "status": "older",
+    "serverRev": 3,
+    "match": false,
+    "stored": {
+     "rev": 3,
+     "upd": "2026-12-10 10:00:07",
+     "at": "2026-12-19 14:23:39",
+     "mine": false
+    }
+   }
+  },
+  {
+   "name": "U5 empty stamp stored or incoming: match null",
+   "pass": true,
+   "detail": {
+    "a": {
+     "id": "s-u5a",
+     "rev": 1,
+     "status": "same",
+     "serverRev": 1,
+     "match": null,
+     "stored": {
+      "rev": 1,
+      "upd": "",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    },
+    "b": {
+     "id": "s-u5b",
+     "rev": 1,
+     "status": "same",
+     "serverRev": 1,
+     "match": null,
+     "stored": {
+      "rev": 1,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    }
+   }
+  },
+  {
+   "name": "U6 Date-valued stamp compared as yyyy-MM-dd HH:mm:ss in the sheet time zone",
+   "pass": true,
+   "detail": {
+    "tz": "Africa/Cairo",
+    "txt": "2026-12-10 10:30:15",
+    "same": {
+     "id": "s-u6",
+     "rev": 2,
+     "status": "same",
+     "serverRev": 2,
+     "match": true,
+     "stored": {
+      "rev": 2,
+      "upd": "2026-12-10 10:30:15",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    },
+    "other": {
+     "id": "s-u6",
+     "rev": 2,
+     "status": "same",
+     "serverRev": 2,
+     "match": false,
+     "stored": {
+      "rev": 2,
+      "upd": "2026-12-10 10:30:15",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    }
+   }
+  },
+  {
+   "name": "U7 verify: same copy / newer on sheet / device newer / other copy / missing; malformed skipped; sessions sheet unchanged",
+   "pass": true,
+   "detail": [
+    {
+     "id": "s-u7a",
+     "have": 2,
+     "match": true,
+     "stored": {
+      "rev": 2,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    },
+    {
+     "id": "s-u7b",
+     "have": 3,
+     "match": false,
+     "stored": {
+      "rev": 3,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    },
+    {
+     "id": "s-u7c",
+     "have": 1,
+     "match": false,
+     "stored": {
+      "rev": 1,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    },
+    {
+     "id": "s-u7a",
+     "have": 2,
+     "match": false,
+     "stored": {
+      "rev": 2,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    },
+    {
+     "id": "s-missing-1",
+     "have": 0,
+     "match": false,
+     "stored": null
+    }
+   ]
+  },
+  {
+   "name": "U8 verify capped at 50",
+   "pass": true,
+   "detail": 50
+  },
+  {
+   "name": "U9 mixed batch: inserted / same+match / same+mismatch / rejected (rejected unchanged {id,rev,status})",
+   "pass": true,
+   "detail": [
+    {
+     "id": "bad id!",
+     "rev": 1,
+     "status": "rejected"
+    },
+    {
+     "id": "s-u9n",
+     "rev": 1,
+     "status": "inserted",
+     "match": true,
+     "stored": {
+      "rev": 1,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": true
+     }
+    },
+    {
+     "id": "s-u9m",
+     "rev": 2,
+     "status": "same",
+     "serverRev": 2,
+     "match": true,
+     "stored": {
+      "rev": 2,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": false
+     }
+    },
+    {
+     "id": "s-u9x",
+     "rev": 2,
+     "status": "same",
+     "serverRev": 2,
+     "match": false,
+     "stored": {
+      "rev": 2,
+      "upd": "2026-12-10 10:00:00",
+      "at": "2026-12-19 14:23:39",
+      "mine": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "U10 log row counts «نفس الإصدار بنسخة مختلفة»",
+   "pass": true,
+   "detail": [
+    "2026-12-19 14:23:39",
+    "dev-B",
+    "أ/ اختبار C3 (وهمي)",
+    "sessions",
+    1,
+    "نفس الإصدار بنسخة مختلفة 1",
+    2
+   ]
+  },
+  {
+   "name": "U11 every 1.0.0 response key still present",
+   "pass": true,
+   "detail": [
+    "ok",
+    "acks",
+    "alerts",
+    "serverTime",
+    "pairing",
+    "sheet",
+    "app",
+    "sync"
+   ]
+  }
+ ],
+ "finished": "2026-12-19T12:23:39.630Z",
+ "passed": 11,
+ "total": 11
+}

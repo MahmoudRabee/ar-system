@@ -1,0 +1,135 @@
+{
+  "baseline": [
+    {
+      "file": "baseline",
+      "build": "26d6d6fccb79b27bf6b30fd6725a0abd336be8a458342ff24bde7dc2ccda766a",
+      "sha256": "ad918576affe10b49c139bf782d0607ec4826cd229b4923327cd91e7edc7155e",
+      "cases": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05",
+        "G06",
+        "G07",
+        "G08",
+        "G09",
+        "G10",
+        "G11",
+        "G12",
+        "G13",
+        "G14",
+        "G15",
+        "G16",
+        "G17",
+        "G18",
+        "G19",
+        "G20",
+        "G21"
+      ],
+      "checks": 132
+    }
+  ],
+  "isolation": [
+    {
+      "file": "candidate1",
+      "build": "7fdbb168de973c05062639e9fef9dbbd3cea264be915683889d32de7feba4a56",
+      "sha256": "1e6a376a7f70fccbd7ae08ec8b4b46a0419acbc8867c5d4572f9953e6170d4f7",
+      "cases": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05",
+        "G06"
+      ],
+      "checks": 39
+    },
+    {
+      "file": "candidate2",
+      "build": "7fdbb168de973c05062639e9fef9dbbd3cea264be915683889d32de7feba4a56",
+      "sha256": "e617c495c7f530c040e485798b085ad389d8da4acedcf0a12eb6f121ab104dac",
+      "cases": [
+        "G07",
+        "G08",
+        "G09",
+        "G10",
+        "G11",
+        "G12",
+        "G13"
+      ],
+      "checks": 39
+    },
+    {
+      "file": "candidate3",
+      "build": "7fdbb168de973c05062639e9fef9dbbd3cea264be915683889d32de7feba4a56",
+      "sha256": "0503603af80fecfa646f0bea0cff0a9bcd39cad896fb2b32ce8a67537c882444",
+      "cases": [
+        "G14",
+        "G15",
+        "G16",
+        "G17",
+        "G18",
+        "G19",
+        "G20",
+        "G21"
+      ],
+      "checks": 54
+    }
+  ],
+  "final": [
+    {
+      "file": "final1",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "sha256": "6f08b80b6f9f605d589b195fc9a7ddcc9c9d85620cbb6b7bca096e80c8404c07",
+      "cases": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "checks": 32
+    },
+    {
+      "file": "final2",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "sha256": "aa595f53f3e6968bcf7b34876d23c5f2f01ca3bf4ef3b8c3a7c66b09b069eca2",
+      "cases": [
+        "G06",
+        "G07",
+        "G08",
+        "G09",
+        "G10"
+      ],
+      "checks": 25
+    },
+    {
+      "file": "final3",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "sha256": "38a681345137d3d713b243d1258e589e11ef16ff70f382fbb41eb7443b121fa8",
+      "cases": [
+        "G11",
+        "G12",
+        "G13",
+        "G14",
+        "G15"
+      ],
+      "checks": 31
+    },
+    {
+      "file": "final4",
+      "build": "9d936f567b6b7ba7c80f0c509bc6aba8ef9b198127bf59bc71daf1036c8e6687",
+      "sha256": "27cb3d91299b58bc984097bff26da433aef2cd5f086ca8f05eefc2131a541a9b",
+      "cases": [
+        "G16",
+        "G17",
+        "G18",
+        "G19",
+        "G20",
+        "G21"
+      ],
+      "checks": 44
+    }
+  ]
+}
