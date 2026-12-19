@@ -1,0 +1,21 @@
+{
+  "checks": {
+    "noRawProvenance": true,
+    "created": true,
+    "equivalent": true,
+    "conflict": true,
+    "unique": true,
+    "repeats": true
+  },
+  "statuses": [
+    "inserted",
+    "same",
+    "same"
+  ],
+  "remote": {
+    "rows": 1,
+    "active": 1
+  },
+  "app": "dec1ef3f23269da0d3761c1da429e8f62a59d5329080fdfd05fe8e0f30e13397",
+  "gas": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+}

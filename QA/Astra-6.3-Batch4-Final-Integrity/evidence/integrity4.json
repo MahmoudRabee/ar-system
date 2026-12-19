@@ -1,0 +1,502 @@
+{
+  "app": "dec1ef3f23269da0d3761c1da429e8f62a59d5329080fdfd05fe8e0f30e13397",
+  "cases": {
+    "two-stale-devices": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "first": true,
+            "third": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "winner"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [
+            "inserted",
+            "second-updated",
+            "first-conflict",
+            "third-conflict"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "missing-base": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "absent": true,
+            "empty": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [],
+            "notes": [
+              "original"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [
+            "inserted",
+            "second-conflict",
+            "second-conflict"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "same-time": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "mismatch": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [],
+            "notes": [
+              "original"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [
+            "inserted",
+            "second-same"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "before-delete": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "held": true,
+            "unresolved": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "winner"
+            ],
+            "active": 1
+          },
+          "state": "diverged",
+          "log": [
+            "inserted",
+            "second-updated",
+            "same"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "during-delete": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "held": true,
+            "injected": true,
+            "unresolved": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "winner"
+            ],
+            "active": 1
+          },
+          "state": "diverged",
+          "log": [
+            "inserted",
+            "second-updated",
+            "same"
+          ],
+          "faults": 1
+        }
+      ]
+    },
+    "late-edit": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "injected": true,
+            "recoverable": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "original"
+            ],
+            "active": 0
+          },
+          "state": null,
+          "log": [
+            "inserted",
+            "updated",
+            "second-conflict"
+          ],
+          "faults": 1
+        }
+      ]
+    },
+    "lost-retry": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "interrupted": true,
+            "retries": true,
+            "recovered": true,
+            "once": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "local"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [
+            "inserted",
+            "updated",
+            "same",
+            "same",
+            "same"
+          ],
+          "faults": 3
+        }
+      ]
+    },
+    "restart": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "interrupted": true
+          },
+          "log": [
+            "inserted",
+            "updated"
+          ]
+        },
+        {
+          "checks": {
+            "recovered": true,
+            "once": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "local"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [
+            "same"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "stale-proof": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "held": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "original"
+            ],
+            "active": 0
+          },
+          "state": "delivered",
+          "log": [
+            "inserted",
+            "updated"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "offline": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "disconnected": true,
+            "preserved": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "winner"
+            ],
+            "active": 1
+          },
+          "state": "diverged",
+          "log": [
+            "inserted",
+            "second-updated",
+            "same"
+          ],
+          "faults": 1
+        }
+      ]
+    },
+    "conflict-reload": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "preserved": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "winner"
+            ],
+            "active": 1
+          },
+          "state": "diverged",
+          "log": [
+            "inserted",
+            "second-updated",
+            "same"
+          ],
+          "faults": 0
+        },
+        {
+          "checks": {
+            "preserved": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "winner"
+            ],
+            "active": 1
+          },
+          "state": "diverged",
+          "log": [],
+          "faults": 0
+        }
+      ]
+    },
+    "two-tabs": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "staleForm": true,
+            "local": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "tab-edit"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [],
+          "faults": 0
+        }
+      ]
+    },
+    "resolve": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "detected": true,
+            "bound": true,
+            "authorized": true,
+            "recovery": true,
+            "history": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original",
+              "winner"
+            ],
+            "notes": [
+              "local"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [
+            "inserted",
+            "second-updated",
+            "same",
+            "updated"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "resolve-stale": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "detected": true,
+            "changed": true,
+            "bound": true,
+            "authorized": true,
+            "recovery": true,
+            "history": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original",
+              "winner"
+            ],
+            "notes": [
+              "tab-edit"
+            ],
+            "active": 1
+          },
+          "state": "diverged",
+          "log": [
+            "inserted",
+            "second-updated",
+            "same",
+            "second-updated",
+            "same"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "manual": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "injected": true,
+            "held": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "original"
+            ],
+            "active": 1
+          },
+          "state": "delivered",
+          "log": [
+            "inserted",
+            "updated"
+          ],
+          "faults": 0
+        }
+      ]
+    },
+    "manual-after-read": {
+      "ok": true,
+      "stages": [
+        {
+          "checks": {
+            "injected": true,
+            "alert": true,
+            "honest": true,
+            "snapshot": true,
+            "remote": true
+          },
+          "remote": {
+            "rows": 1,
+            "history": [
+              "original"
+            ],
+            "notes": [
+              "original"
+            ],
+            "active": 1
+          },
+          "state": null,
+          "log": [
+            "inserted",
+            "updated"
+          ],
+          "faults": 1
+        }
+      ]
+    }
+  },
+  "gas": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3",
+  "chrome": "159.0.8154.112"
+}

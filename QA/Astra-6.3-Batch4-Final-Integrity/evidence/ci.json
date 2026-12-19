@@ -1,0 +1,66 @@
+{
+  "id": 50551490980,
+  "head_sha": "b544c8b52fee67af0dd8575311a4275dcb9cafd1",
+  "head_branch": "dev/astra-6.3-batch4-final-integrity",
+  "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/50551490980",
+  "status": "completed",
+  "conclusion": "success",
+  "created_at": "2026-12-19T23:04:38Z",
+  "updated_at": "2026-12-19T23:07:18Z",
+  "jobs": [
+    {
+      "name": "lab (G01-G05)",
+      "id": 155981386046,
+      "head_sha": "b544c8b52fee67af0dd8575311a4275dcb9cafd1",
+      "conclusion": "success",
+      "status": "completed",
+      "started_at": "2026-12-19T23:04:45Z",
+      "completed_at": "2026-12-19T23:07:07Z"
+    },
+    {
+      "name": "lab (regression)",
+      "id": 155981386295,
+      "head_sha": "b544c8b52fee67af0dd8575311a4275dcb9cafd1",
+      "conclusion": "success",
+      "status": "completed",
+      "started_at": "2026-12-19T23:04:46Z",
+      "completed_at": "2026-12-19T23:05:49Z"
+    },
+    {
+      "name": "lab (G16-G21)",
+      "id": 155981386298,
+      "head_sha": "b544c8b52fee67af0dd8575311a4275dcb9cafd1",
+      "conclusion": "success",
+      "status": "completed",
+      "started_at": "2026-12-19T23:04:45Z",
+      "completed_at": "2026-12-19T23:07:03Z"
+    },
+    {
+      "name": "lab (G11-G15)",
+      "id": 155981386376,
+      "head_sha": "b544c8b52fee67af0dd8575311a4275dcb9cafd1",
+      "conclusion": "success",
+      "status": "completed",
+      "started_at": "2026-12-19T23:04:46Z",
+      "completed_at": "2026-12-19T23:07:17Z"
+    },
+    {
+      "name": "lab (G06-G10)",
+      "id": 155981386396,
+      "head_sha": "b544c8b52fee67af0dd8575311a4275dcb9cafd1",
+      "conclusion": "success",
+      "status": "completed",
+      "started_at": "2026-12-19T23:04:44Z",
+      "completed_at": "2026-12-19T23:06:41Z"
+    },
+    {
+      "name": "lab (integrity)",
+      "id": 155981386569,
+      "head_sha": "b544c8b52fee67af0dd8575311a4275dcb9cafd1",
+      "conclusion": "success",
+      "status": "completed",
+      "started_at": "2026-12-19T23:04:52Z",
+      "completed_at": "2026-12-19T23:05:30Z"
+    }
+  ]
+}

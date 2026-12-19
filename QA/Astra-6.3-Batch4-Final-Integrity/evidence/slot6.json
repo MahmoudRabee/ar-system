@@ -1,0 +1,52 @@
+{
+  "G06": {
+    "ok": true,
+    "checks": {
+      "button": true,
+      "F1_before": true,
+      "F2_before": true,
+      "delivered_after": true,
+      "F1_after": true,
+      "F0_after": true,
+      "T1_after_success": true
+    }
+  },
+  "G07": {
+    "ok": true,
+    "checks": {
+      "B_diverged": true,
+      "no_external_backup_yet": true,
+      "banner_seen": true,
+      "banner_honest": true,
+      "note_honest": true,
+      "nudge_shows": true
+    }
+  },
+  "G08": {
+    "ok": true,
+    "checks": {
+      "A_diverged": true,
+      "tab2_names_conflict_within_5s": true,
+      "tab2_no_false_all": true
+    }
+  },
+  "G09": {
+    "ok": true,
+    "checks": {
+      "before_all_delivered": true,
+      "sampled_home_after_save": true,
+      "no_false_all_while_pending": true
+    }
+  },
+  "G10": {
+    "ok": true,
+    "checks": {
+      "delivered": true,
+      "F1": true,
+      "F0_home_says_all": true,
+      "card_says_all": true,
+      "T1_success_toast": true,
+      "T2c_delivered_toast": true
+    }
+  }
+}

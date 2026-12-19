@@ -1,0 +1,25 @@
+{
+  "sha256": "dec1ef3f23269da0d3761c1da429e8f62a59d5329080fdfd05fe8e0f30e13397",
+  "passed": [
+    "duplicate import inserts once",
+    "original retained",
+    "digest",
+    "App1 formats, optional defaults and local IDs",
+    "repeat import",
+    "response",
+    "notes",
+    "multiplicity",
+    "library",
+    "sameTitleDistinctRef",
+    "stage",
+    "child",
+    "missingRef",
+    "preBatch4",
+    "normal",
+    "merge equivalent",
+    "merge changed",
+    "changed duplicate quarantined once",
+    "live preserved",
+    "mixed backup retains strict ordinary comparison"
+  ]
+}

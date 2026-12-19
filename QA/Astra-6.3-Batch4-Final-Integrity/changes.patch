@@ -1,0 +1,1418 @@
+diff --git a/.github/workflows/batch4.yml b/.github/workflows/batch4.yml
+new file mode 100644
+index 0000000..21d66ae
+--- /dev/null
++++ b/.github/workflows/batch4.yml
+@@ -0,0 +1,73 @@
++name: Batch 4 integrity
++on:
++  push:
++    branches: [dev/astra-6.3-batch4-final-integrity]
++    paths-ignore:
++      - 'QA/**'
++permissions:
++  contents: read
++jobs:
++  lab:
++    strategy:
++      fail-fast: false
++      matrix:
++        suite: [integrity, regression, G01-G05, G06-G10, G11-G15, G16-G21]
++    runs-on: ubuntu-latest
++    timeout-minutes: 45
++    env:
++      PYTHONUTF8: '1'
++    steps:
++      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
++        with:
++          persist-credentials: false
++      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
++        with:
++          python-version: '3.12'
++      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
++        with:
++          node-version: '22'
++      - name: Build and pin
++        run: |
++          git rev-parse HEAD
++          python -m pip install playwright==1.55.0
++          python tests/test_source_pin.py
++          python tests/test_qa_export.py
++          AR_CHANNEL=trial python App2/source/build.py
++          AR_CHANNEL=release python App2/source/build.py
++          mkdir site
++          cp App2/source/dist-trial/AR-Session-Tracker-TRIAL.html site/index.html
++          sha256sum site/index.html App2/source/dist/AR-Session-Tracker.html App3/apps-script-c3/Code.gs
++      - name: CAS, archive and legacy identity
++        if: matrix.suite == 'integrity'
++        run: |
++          app=App2/source/dist/AR-Session-Tracker.html
++          python tests/test_integrity4.py "$app" cas.json >/dev/null 2>&1
++          python tests/test_legacy4.py "$app" legacy.json >/dev/null 2>&1
++          python tests/test_legacy_wire4.py "$app" wire.json >/dev/null 2>&1
++          python tests/test_recovery4.py "$app" archive.json >/dev/null 2>&1
++      - name: Prior contracts and simulator
++        if: matrix.suite == 'regression'
++        run: |
++          app=App2/source/dist/AR-Session-Tracker.html
++          node tests/c3/test_gas_c3.js App3/apps-script-c3 gas.json >/dev/null 2>&1
++          node -e "const r=require('./gas.json');if(r.total!==12||r.passed!==12)process.exit(1)"
++          python tests/check_trial.py >/dev/null 2>&1
++          python tests/test_batch2_boundaries.py site/index.html >/dev/null 2>&1
++          python tests/test_batch2_recovery.py "$app" recovery.json >/dev/null 2>&1
++          python tests/test_two_tabs.py "$app" >/dev/null 2>&1
++          python tests/test_delete_reconcile.py "$app" >/dev/null 2>&1
++          python tests/test_delete_ack.py "$app" >/dev/null 2>&1
++          python tests/test_trash_ui.py "$app" >/dev/null 2>&1
++          python tests/test_batch3.py "$app" p0.json >/dev/null 2>&1
++      - name: Status and browser shard
++        if: startsWith(matrix.suite, 'G')
++        env:
++          CASE_RANGE: ${{ matrix.suite }}
++        run: |
++          python - <<'PY'
++          import os, subprocess, sys
++          lo,hi=[int(s[1:]) for s in os.environ['CASE_RANGE'].split('-')]
++          subprocess.run([sys.executable,'-B','tests/run_c31_local.py',*[f'G{i:02}' for i in range(lo,hi+1)]],
++                         check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
++          print('Passed',os.environ['CASE_RANGE'])
++          PY
+diff --git a/App2/source/src/core.js b/App2/source/src/core.js
+index dbc5831..17a90cc 100644
+--- a/App2/source/src/core.js
++++ b/App2/source/src/core.js
+@@ -8,7 +8,7 @@
+      ws  = مساحة العمل (جاهزة لتعدد المستخدمين/المراكز مستقبلاً — حالياً "local")
+      p   = المحتوى: كائن عادي، أو نص مشفّر AES-256-GCM لو اتفعّلت كلمة السر
+    ===================================================================================== */
+-const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch3-p0-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
++const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch4-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
+   sig:"Designed & Developed by Ahmed Rabie",ip:"Intellectual Property © Ahmed Rabie"};
+ const WS="local";
+ 
+@@ -195,6 +195,37 @@ const Staff={
+ 
+ /* ------------------------------------------------------------------ المستودع: الأطفال، الخطط، الجلسات، المسودات، سجل التعديلات */
+ const Repo={
++  // Only the App1 reference identifies an exercise. Old imports that lost
++  // that information must go to review, even when their labels match.
++  async legacyDigest(s){
++    const src=s?.source, original=src?.original;
++    const valid=x=>Number.isSafeInteger(x)||typeof x==="string"&&!!x.trim();
++    if(src?.type!=="ar-assessment-legacy"||s.nonce!=="legacy"||s.conflictOf||
++       !valid(src.childId)||!valid(original?.id)||!valid(s.childId)||
++       s.id!==ImportApply.legacyId(s.childId,original.id)||!s.date||
++       !Array.isArray(s.activities)||!Array.isArray(original.items)||
++       original.items.length!==s.activities.length)return null;
++    const {planRef,createdAt,updatedAt,_upd,_rev,_del,source,activities,...content}=s;
++    const items=[];
++    for(const [index,a] of activities.entries()){
++      const raw=original.items[index],ref=raw?.ref;
++      if(!a||!valid(ref?.id)||typeof ref.library!=="string"||!ref.library.trim()||
++         ![undefined,null,0,1,2].includes(raw.response))return null;
++      const {k,activityId,notes,assist,response,...rest}=a;
++      items.push({...rest,ref,notes:notes??"",assist:assist??null,response:response??null,
++        originalResponse:raw.response??null,originalNote:raw.note??""})
++    }
++    return U.sha256(U.canon({v:1,content,items,child:src.childId,center:src.center?.id??null,
++      session:original.id,stage:src.stage??null,saved:original.savedAt||null,
++      originalDate:original.date,originalAbsent:original.absent??false,originalNote:original.note??""}))
++  },
++  async sameLegacyRow(a,b){
++    if(!a||!b||a.rev!==1||b.rev!==1||a.del||b.del)return false;
++    const {p:x,createdAt:cx,upd:ux,...left}=a,{p:y,createdAt:cy,upd:uy,...right}=b;
++    if(U.canon(left)!==U.canon(right))return false;
++    const h=await this.legacyDigest(x);
++    return !!h&&h===await this.legacyDigest(y)
++  },
+   children:new Map(), /* id -> payload (مفكوك) — للعرض والبحث */
+   activePlan:new Map(), /* childId -> {rec, plan} */
+   stats:new Map(), /* childId -> {count, last, month} — من فهارس الجلسات بدون فك تشفير */
+@@ -242,12 +273,24 @@ const Repo={
+       if(isNew)return cur?"EXISTS":true;if(!cur)return "MISSING";if(cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
+     c._del=0;c._rev=c.rev;this.children.set(c.id,c);return c;
+   },
+-  async setDeleted(store,id,del,entity){
++  async setDeleted(store,id,del,entity,expectedLink){
+     const route=store==="sessions"&&del&&APP.channel==="release"?(await DB.get("meta","sync"))?.v:null;
+     const scope=route?.enabled?await Sync.scopeOf(route.url):null;
+-    const now=U.now();let out=null;
++    const now=U.now();let out=null,blocked=false;
+     await DB.tx([store,"audit","meta","sync"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
++      if(store==="sessions"&&!del&&cur.deleteLost){blocked=true;return}
+       const rec=Object.assign({},cur,{del:del?1:0,rev:cur.rev+1,upd:now,delAt:del?now:null});
++      const event=this.audit(entity,id,del?"delete":"restore",rec.rev,null,null);
++      if(store==="sessions"&&APP.channel==="release"&&!del){
++        const cfg=S.meta.get("sync");
++        cfg.onsuccess=()=>{
++          if(expectedLink!==undefined&&U.canon(cfg.result?.v||null)!==U.canon(expectedLink)){
++            S[store].transaction.abort()
++          }
++        };
++        event.scope=cur.deleteScope||"";
++        event.from=cur.deleteHold?"hold":"pending"
++      }
+       if(store==="sessions"&&APP.channel==="release"&&del){
+         const cfg=S.meta.get("sync");
+         cfg.onsuccess=()=>{
+@@ -261,30 +304,44 @@ const Repo={
+             const origin=pin.result?.v;
+             rec.awaitDeleteAck=true;
+             rec.deleteScope=origin&&!origin.ambiguous&&typeof origin.u==="string"&&origin.sheet?origin.u:"";
++            event.scope=rec.deleteScope;
++            event.sheet=rec.deleteScope?origin.sheet:"";
++            S.audit.add(event);
+             S[store].put(rec)
+           }
+         }
+-      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;delete rec.deleteHold;S[store].put(rec)}
+-      S.audit.add(this.audit(entity,id,del?"delete":"restore",rec.rev,null,null));out=rec}},"strict");
++      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;delete rec.deleteHold;delete rec.deleteLost;S[store].put(rec);S.audit.add(event)}
++      out=rec}},"strict");
++    if(blocked)throw Error("DELETE_ARCHIVED");
+     if(out){const back=await DB.get(store,id);if(!back||back.del!==out.del)throw new Error("VERIFY_FAILED")}
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});return !!out;
+   },
+-  async holdDelete(id,hold){
++  async holdDelete(id,hold,decision=null){
+     const row=await DB.get("sessions",id);
+     if(!row?.del||typeof hold!=="boolean")throw Error("NOT_IN_TRASH");
+-    if(!!row.deleteHold===hold)return false;
++    // Archiving changes local policy only. Keep the same revision, payload and route.
++    const lost=decision==="lost",reopen=decision==="reopen";
++    if(decision!==null&&(!hold||(!lost&&!reopen)||!row.deleteHold||reopen!==!!row.deleteLost))
++      throw Error("INVALID_ARCHIVE_TRANSITION");
++    if(!decision&&row.deleteLost)throw Error("DELETE_ARCHIVED");
++    if(!decision&&!!row.deleteHold===hold)return false;
+     const cfg=(await DB.get("meta","sync"))?.v;
+-    const scope=cfg?.enabled?await Sync.scopeOf(cfg.url):null;
+-    const audit=this.audit("session",id,hold?"delete-hold":"delete-resume",row.rev);
++    const scope=!hold&&cfg?.enabled?await Sync.scopeOf(cfg.url):null;
++    const audit=this.audit("session",id,lost?"delete-lost":reopen?"delete-reopen":hold?"delete-hold":"delete-resume",row.rev);
++    audit.device=Meta.get("device","");
++    const rec={...row,deleteHold:hold};
++    if(lost)rec.deleteLost=true;
++    if(reopen)delete rec.deleteLost;
+     audit.scope=row.deleteScope||"";
+-    await Store.commit({puts:[{store:"sessions",rec:{...row,deleteHold:hold}}],
++    await Store.commit({puts:[{store:"sessions",rec}],
+       adds:[{store:"audit",rec:audit}],guard:{store:"sessions",id,
+         check:r=>U.canon(r)===U.canon(row)||"DELETE_NOT_CONFIRMED",
+         beforeWrite(S,write,abort){
+-          if(hold)return write();
+           const m=S.meta.get("sync"),pin=S.meta.get("route:"+id);
+           pin.onsuccess=()=>{
+             const v=pin.result?.v;
++            audit.sheet=v?.u===row.deleteScope&&!v.ambiguous?v.sheet||"":"";
++            if(hold)return write();
+             if(!scope||scope!==row.deleteScope||v?.u!==scope||!v.sheet||v.ambiguous||
+               U.canon(m.result?.v)!==U.canon(cfg))return abort("DELETE_NOT_CONFIRMED");
+             write()
+@@ -294,14 +351,15 @@ const Repo={
+   },
+   // Check the durable pairing, receipts and current trash records in the same
+   // write transaction as the purge. Never trust a rendered badge or stale cache.
+-  async purgeGate(ids,childId=null,plans=[],drafts=[],safety=null){
++  async purgeGate(ids,childId=null,plans=[],drafts=[],safety=null,events=[]){
+     if(APP.channel!=="release")return {};
+     const cfg=(await DB.get("meta","sync"))?.v;
+     const url=cfg?.enabled?cfg.url:null;
+     const scope=url?await Sync.scopeOf(url):null;
+     const rows=await Promise.all(ids.map(id=>DB.get("sessions",id)));
+     const deny=()=>{throw Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"})};
+-    if(drafts.length||rows.some(r=>!r?.del||!scope||r.deleteHold||r.deleteScope!==scope||!r.awaitDeleteAck))deny();
++    const byId=new Map(events.map(a=>[a.entityId,a]));
++    if(drafts.length||rows.some(r=>!r?.del||!scope||r.deleteHold||r.deleteLost||r.deleteScope!==scope||!r.awaitDeleteAck))deny();
+     const saved=new Map((safety?.p?.data?.sessions||[]).map(r=>[r.id,U.canon(r)]));
+     if(rows.some(r=>saved.get(r.id)!==U.canon(r)))deny();
+     const snapshots=new Map(rows.filter(Boolean).map(r=>[r.id,U.canon(r)]));
+@@ -328,6 +386,10 @@ const Repo={
+               if(!scope||!v||v.ambiguous||v.u!==scope||!v.sheet||proof?.sheet!==v.sheet||
+                  !proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
+                  proof.digest!==confirmed.get(r.id)||proof.upd!==r.upd||proof.u!==a.u||proof.u!==scope)return stop();
++              const event=byId.get(r.id);
++              if(!event||event.rev!==r.rev)return stop();
++              event.sheet=proof.sheet;
++              event.digest=proof.digest;
+               if(!--remaining){if(performance.now()-started>=Sync.TIMEOUT)return stop();write()}
+             }
+           }
+@@ -369,15 +431,17 @@ const Repo={
+     if(drafts.length||U.canon(safety.p.data.plans.filter(r=>r.childId===id))!==U.canon(plans)||
+        U.canon(safety.p.data.children.find(r=>r.id===id))!==U.canon(c))
+       return this.recordPending("child",id,c.rev,Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"}));
++    const events=sess.map(r=>this.purgeAudit(r,safety));
+     try{await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
+-      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")},...sess.map(r=>({store:"audit",rec:this.purgeAudit(r,safety)}))],
+-      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts,safety)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
++      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")},...events.map(rec=>({store:"audit",rec}))],
++      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts,safety,events)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
++    if(events.length&&APP.channel==="release")await Sync.monitorPurges(events).catch(()=>UI.toast("راجع حالة الحذف في السلة","warn"));
+     this.children.delete(id);this.activePlan.delete(id);this.stats.delete(id);return {plans:plans.length,sessions:sess.length}
+   },
+   /* حذف نهائي — من سلة المحذوفات فقط، وبعد نسخة أمان */
+   purgeAudit(row,safety){
+     const event=this.audit("session",row.id,"purge",row.rev,row.p,null,"حذف محلي بعد الفحص");
+-    return {...event,confirmed:APP.channel==="release",scope:row.deleteScope||"",snapshot:safety.id}
++    return {...event,upd:row.upd,confirmed:APP.channel==="release",scope:row.deleteScope||"",snapshot:safety.id}
+   },
+   async purge(store,id,entity){
+     if(store==="children")return this.purgeChild(id);
+@@ -385,11 +449,14 @@ const Repo={
+       const row=await DB.get(store,id);
+       if(!row?.del)throw new Error("NOT_IN_TRASH");
+       const safety=await Backup.verifiedSnapshot("قبل حذف جلسة",await Backup.stateForRestore());
+-      try{return await Store.commit({
++      const event=this.purgeAudit(row,safety);
++      try{await Store.commit({
+         deletes:[{store,key:id}],
+-        adds:[{store:"audit",rec:this.purgeAudit(row,safety)}],
++        adds:[{store:"audit",rec:event}],
+         guard:{store,id,check:cur=>cur?.del&&cur.rev===row.rev&&cur.upd===row.upd?true:"MISSING",
+-          ...await this.purgeGate([id],null,[],[],safety)}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
++          ...await this.purgeGate([id],null,[],[],safety,[event])}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
++      if(APP.channel==="release")await Sync.monitorPurges([event]).catch(()=>UI.toast("راجع حالة الحذف في السلة","warn"));
++      return true
+     }
+     await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||!cur.del)return;S[store].delete(id);S.audit.add(this.audit(entity,id,"purge",cur.rev,null,null,"حذف نهائي من سلة المحذوفات"))}},"strict");
+     Store.changes++;Bus.emit({type:"changed",stores:[store]});
+@@ -435,7 +502,7 @@ const Repo={
+   async session(id){const r=await DB.get("sessions",id);if(!r)return null;const s=await Codec.dec(r.p);if(s.conflictOf)return null;s._del=r.del;s._rev=r.rev;s._upd=r.upd;return s},
+   /* حفظ جلسة: جديدة = سجل جديد دائماً (لا يُكتب فوق جلسة أخرى)، تعديل = يتحقق من rev (يكشف تعارض تبويبين).
+      نفس النموذج لو اتحفظ مرتين (نفس nonce) = نجاح بدون تكرار. المسودة بتتمسح في نفس المعاملة. */
+-  async saveSession(s,{isNew,expectRev=null,draftKey,note,forceRev}={}){
++  async saveSession(s,{isNew,expectRev=null,draftKey,note,forceRev,decision}={}){
+     const now=U.now();s=Object.assign({},s);delete s._del;delete s._rev;delete s._upd;
+     s.updatedAt=now;if(isNew){s.createdAt=s.createdAt||now;s.rev=1}else s.rev=Math.max((expectRev||0)+1,+forceRev||0);
+     const p=await Codec.enc(s),rec={id:s.id,ws:WS,del:0,rev:s.rev,createdAt:s.createdAt,upd:now,childId:s.childId,date:s.date,nonce:s.nonce||"",p};
+@@ -444,6 +511,9 @@ const Repo={
+     try{
+       await Store.commit({puts:[{store:"sessions",rec}],adds:[{store:"audit",rec:au}],deletes:draftKey?[{store:"drafts",key:draftKey}]:[],
+         guard:{store:"sessions",id:s.id,beforeWrite(S,write){
++            if(decision&&APP.channel==="release"){
++              S.meta.put({key:"decision:"+s.id,v:{...decision,rev:rec.rev,upd:rec.upd}});
++            }
+             if(!isNew||APP.channel!=="release")return write();
+             const key="route:"+s.id,prior=S.meta.get(key);
+             prior.onsuccess=()=>{
+@@ -452,7 +522,7 @@ const Repo={
+             }
+           },check:cur=>{
+           if(isNew){if(cur){if(cur.nonce&&cur.nonce===rec.nonce){already=true;return "ALREADY"}return "EXISTS"}return true}
+-          if(!cur)return "MISSING";if(cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
++          if(!cur)return "MISSING";if(cur.del||cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
+     }catch(e){if(already){if(draftKey)await this.dropDraft(draftKey);return {ok:true,already:true}}throw e}
+     const o=this.stats.get(s.childId)||{count:0,last:"",month:0};if(isNew){o.count++;if(s.date>o.last)o.last=s.date;if(U.ymOf(s.date)===U.today().slice(0,7))o.month++}this.stats.set(s.childId,o);
+     return {ok:true,rev:s.rev};
+@@ -607,7 +677,7 @@ Importers.register({id:"legacy",label:"سجلات جلسات قديمة (AR Lega
+   async read(o,name,ask){const d=o.encrypted?await decryptEnvelope(o,ask,"ملف السجلات القديمة مشفّر بكلمة سر التطبيق الأول."):o;
+     const src={type:"ar-assessment-legacy",file:name,center:d.source&&d.source.center||null};
+     return {kind:"plans",format:"legacy",integrity:"none",source:src,items:UTP.arr(d.children).map(c=>({child:{id:c.childId,name:c.name},plan:null,
+-      legacy:UTP.arr(c.sessions).map(s=>({id:s.id,date:s.d,stage:s.stage,absent:!!s.abs,note:s.note||"",savedAt:s.saved||"",items:UTP.arr(s.items).map(i=>({ref:{library:typeof i.e==="number"?"ar.sensory.exlib":"ar.sensory.custom",id:i.e},title:(Domains.byId["sensory-integration"].library.items.find(x=>x.id===i.e)||{}).title||("تمرين "+i.e),response:i.r,note:i.n||""}))}))}))}}});
++      legacy:UTP.arr(c.sessions).map(s=>({raw:s,id:s.id,date:s.d,stage:s.stage,absent:!!s.abs,note:s.note||"",savedAt:s.saved||"",items:UTP.arr(s.items).map(i=>({ref:{library:typeof i.e==="number"?"ar.sensory.exlib":"ar.sensory.custom",id:i.e},title:(Domains.byId["sensory-integration"].library.items.find(x=>x.id===i.e)||{}).title||("تمرين "+i.e),response:i.r,note:i.n||""}))}))}))}}});
+ Importers.register({id:"backup",label:"نسخة احتياطية (.arbak)",test:o=>o&&(o.format==="ar.session-tracker.backup"||o.format==="ar.session-tracker.trial-backup"),async read(o,name){return {kind:"backup",name,data:o}}});
+ /* CSV: سطر لكل عنصر: child_id,child_name,dob,sex,type,term,text,phase,tags,notes
+    1.3.0 (ت-ب): الملف يا يتقري كله صح، يا يترفض كله برسالة واضحة قبل أي تغيير — مفيش قراءة جزئية.
+@@ -718,13 +788,13 @@ const ImportApply={
+     }
+     return out},
+   legacyId:(childId,id)=>"lg:"+childId+":"+id,
+-  legacySession(childId,l,plan,src){
++  legacySession(childId,l,plan,src,sourceChild=childId){
+     const D=Domains.byId["sensory-integration"],acts=plan&&plan.activities||[];
+     return {id:this.legacyId(childId,l.id),nonce:"legacy",childId,planRef:plan?plan.id:null,date:String(l.date||"").slice(0,10),time:"",durationMin:null,
+       attendance:l.absent?"absent":"present",goals:[],
+-      activities:UTP.arr(l.items).map(i=>{const a=acts.find(x=>x.ref&&i.ref&&String(x.ref.id)===String(i.ref.id));return {k:U.uuid(),activityId:a?a.id:null,title:i.title||"",response:D.legacyResponse(i.response),assist:null,notes:i.note||""}}),
++      activities:UTP.arr(l.items).map(i=>{const a=acts.find(x=>x.ref&&i.ref&&x.ref.library===i.ref.library&&x.ref.id===i.ref.id);return {k:U.uuid(),activityId:a?a.id:null,title:i.title||"",response:D.legacyResponse(i.response),assist:null,notes:i.note||""}}),
+       behaviorTags:[],behavior:"",notes:l.note||"",difficultyTags:[],difficulties:"",next:"",
+-      source:{type:"ar-assessment-legacy",importedAt:U.now(),stage:l.stage||null,file:src&&src.file||""},createdAt:l.savedAt||U.now()};
++      source:{type:"ar-assessment-legacy",childId:sourceChild,center:src?.center||null,original:l,importedAt:U.now(),stage:l.stage??null,file:src&&src.file||""},createdAt:l.savedAt||U.now()};
+   },
+   async apply(rows,res){
+     await Backup.snapshot("قبل الاستيراد");
+@@ -773,12 +843,35 @@ const ImportApply={
+       }
+       if(r.withLegacy===true&&r.it.legacy.length){
+         const ap=Repo.activePlan.get(childId),plan=ap?ap.plan:r.it.plan;
+-        const existing=new Set((await DB.getAll("sessions","childId",IDBKeyRange.only(childId))).map(x=>x.id));
+-        const todo=r.it.legacy.map(l=>this.legacySession(childId,l,plan,res.source)).filter(s=>!existing.has(s.id));
+-        const puts=[],adds=[];
+-        for(const s of todo){s.updatedAt=U.now();s.rev=1;const p=await Codec.enc(s);puts.push({store:"sessions",rec:{id:s.id,ws:WS,del:0,rev:1,createdAt:s.createdAt,upd:s.updatedAt,childId,date:s.date,nonce:"legacy",p}});
+-          adds.push({store:"audit",rec:Repo.audit("session",s.id,"import",1,null,null,"جلسة سابقة من التطبيق الأول")})}
+-        if(puts.length){await Store.commit({puts,adds});sum.legacy+=puts.length}
++        const existing=new Map(),adds=[];
++        let held;
++        const holdKey=x=>U.canon([x.id,x.source.childId,x.source.center,x.source.original]);
++        for(const l of r.it.legacy){
++          const s=this.legacySession(childId,l,plan,res.source,inc.id??null);
++          s.updatedAt=U.now();s.rev=1;
++          const rec={id:s.id,ws:WS,del:0,rev:1,createdAt:s.createdAt,upd:s.updatedAt,childId,date:s.date,nonce:"legacy",p:s};
++          const prior=existing.get(s.id)||await DB.get("sessions",s.id);
++          if(prior||!await Repo.legacyDigest(s)){
++            if(prior&&await Repo.sameLegacyRow({...prior,p:await Codec.dec(prior.p)},rec))continue;
++            if(!held)held=new Set((await Backup.quarantine())
++              .filter(q=>q.store==="sessions"&&q.record.p?.source?.original)
++              .map(q=>holdKey(q.record.p)));
++            const key=holdKey(s);
++            if(!held.has(key)){
++              held.add(key);
++              sum.refused.push(nm+" (جلسة سابقة مختلفة أو ناقصة الهوية محفوظة للمراجعة)");
++              const audit=Repo.audit("quarantine",s.id,"hold",1,null,await Codec.enc({store:"sessions",record:rec}));
++              audit.uid="hold-"+await U.sha256(U.canon(["sessions",rec]));
++              adds.push({store:"audit",rec:audit})
++            }
++            continue
++          }
++          const row={...rec,p:await Codec.enc(s)};
++          existing.set(s.id,row);
++          // add is insert-only: a concurrent import cannot overwrite a row.
++          adds.push({store:"sessions",rec:row},{store:"audit",rec:Repo.audit("session",s.id,"import",1,null,null,"جلسة سابقة من التطبيق الأول")})
++        }
++        if(adds.length){await Store.commit({adds});sum.legacy+=existing.size}
+       }
+     }
+     await Repo.reload();return sum;
+@@ -1047,7 +1140,9 @@ const Backup={
+           if(replace)throw this.fail("AMBIGUOUS_PLAN","فيه خطتين نشطتين لنفس الطفل. راجع الملف.");
+           ambiguous.add(r.childId);await hold(k,inc);continue
+         }
+-        const same=old&&U.canon(await plain(old))===U.canon(inc);
++        const previous=old&&await plain(old);
++        const same=old&&(U.canon(previous)===U.canon(inc)||
++          !replace&&k==="sessions"&&await Repo.sameLegacyRow(previous,inc));
+         if(!replace&&(old&&!same||!old&&k!=="children"&&ambiguous.has(r.childId)||!old&&k==="sessions"&&(ack.has(r.id)||routes.has(r.id)))){
+           if(k==="children")ambiguous.add(r.id);
+           if(k==="plans")ambiguous.add(r.childId);
+diff --git a/App2/source/src/sync.js b/App2/source/src/sync.js
+index bfc1660..d633e26 100644
+--- a/App2/source/src/sync.js
++++ b/App2/source/src/sync.js
+@@ -61,14 +61,14 @@ const Sync={
+   },
+   // Durable first outbound route, independent of the disposable sync cache.
+   // Keep the first scope; a second active destination makes deletion ambiguous.
+-  async trackRoutes(sessions,u,sheet=null){
++  async trackRoutes(sessions,u,sheet=null,acks=[],target=null){
+     if(!sessions.length)return;
+     await DB.tx(["meta","sessions"],"readwrite",(S,t)=>{
+       for(const p of sessions){
+         const key="route:"+p.id,req=S.meta.get(key),read=S.sessions.get(p.id);
+         read.onsuccess=()=>{
+           const r=read.result,v=req.result?.v;
+-          if(sheet===null&&(!r||r.deleteHold||!!r.del!==!!p.del||r.rev!==p.rev||r.upd!==p.updatedAt)){
++          if(sheet===null&&(!r||r.deleteHold||r.deleteLost||!!r.del!==!!p.del||r.rev!==p.rev||r.upd!==p.updatedAt)){
+             t.abort();return
+           }
+           if(p.del){
+@@ -79,8 +79,13 @@ const Sync={
+           }else{
+             // Only a locally created, never-routed session can establish a first origin.
+             const next=v?.virgin===true?{u,sheet:""}:v?.u?{...v}:{ambiguous:true};
++            if(target&&next.sheet&&target!==next.sheet){t.abort();return}
++            if(target&&!next.sheet)next.sheet=target;
+             if(next.u!==u||sheet&&next.sheet&&next.sheet!==sheet)next.ambiguous=true;
+             if(sheet&&!next.ambiguous)next.sheet=sheet;
++            const a=acks.find(x=>x.id===p.id&&x.rev===p.rev);
++            if(sheet&&a?.version&&a.match===true&&["inserted","updated","same"].includes(a.status)&&
++               (!next.casRev||next.casRev<p.rev)){next.cas=a.version;next.casRev=p.rev}
+             if(U.canon(next)!==U.canon(v||{}))S.meta.put({key,v:next})
+           }
+         }
+@@ -98,10 +103,41 @@ const Sync={
+     const nonce=body.challenge,start=performance.now();
+     const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
+     await this.currentPair(cfg);
+-    if(!reply?.ok||reply.challenge!==nonce||reply.destination!==sheet||
++    if(!reply?.ok||reply.cas!==1||reply.challenge!==nonce||reply.destination!==sheet||
+        performance.now()-start>=this.TIMEOUT)throw Error("unverified");
+     return reply
+   },
++  async capability(cfg){
++    const body=await this.body("ping",[]);
++    const nonce=body.challenge=crypto.randomUUID();
++    await this.currentPair(cfg);
++    const j=await this.transport.post(cfg.url,body,this.TIMEOUT);
++    await this.currentPair(cfg);
++    return j?.ok&&j.cas===1&&j.challenge===nonce&&/^[a-f0-9]{64}$/.test(j.destination)?j.destination:null
++  },
++  // A purge confirms an observation, not immunity from manual changes in Sheets.
++  async monitorPurges(events){
++    const cfg=this.cfg(),scope=this.scope;
++    const rows=events||(await DB.getAll("audit")).filter(a=>a.confirmed&&a.action==="purge"&&a.entity==="session"&&a.scope===scope);
++    if(!rows.length)return;
++    for(let i=0;i<rows.length;i+=this.VERIFY){
++      const part=rows.slice(i,i+this.VERIFY);
++      let reply;
++      try{if(part.some(a=>a.scope!==scope))throw Error("scope");reply=await this.readDestination(cfg,part.map(a=>({id:a.entityId,rev:a.rev,upd:a.upd})),part[0].sheet)}
++      catch(_){reply=null}
++      for(const a of part){
++        const seen=reply?.checks?.filter(c=>c.id===a.entityId)||[],c=seen[0];
++        const valid=seen.length===1&&a.digest&&a.sheet===reply.destination&&c.have===a.rev&&c.stored?.deleted&&c.stored.version&&c.stored.deleteDigest===a.digest;
++        const key="late:"+a.entityId;
++        const previous=(await DB.get("meta",key))?.v;
++        if(valid&&previous?.unresolved&&!previous.mismatch)await Meta.set(key,{...previous,unresolved:false});
++        if(!valid&&(!previous?.unresolved||reply&&!previous.mismatch)){
++          await Meta.set(key,{id:a.entityId,at:U.now(),unresolved:true,mismatch:!!reply});
++          UI.toast("في حذف سابق محتاج مراجعة. افتح السلة وافحص الشيت قبل أي تعديل.","warn",10000)
++        }
++      }
++    }
++  },
+   async deleteHash(r){
+     return U.sha256(U.canon({id:r.id,rev:r.rev,upd:r.upd,del:1,childId:r.childId,p:await Codec.dec(r.p)}))
+   },
+@@ -115,7 +151,7 @@ const Sync={
+     let sheet;
+     for(const r of rows){
+       const v=(await DB.get("meta","route:"+r.id))?.v;
+-      if(!r.del||r.deleteHold||r.deleteScope!==scope||!this.validRoute(v,scope)||sheet&&sheet!==v.sheet)throw Error("destination");
++      if(!r.del||r.deleteHold||r.deleteLost||r.deleteScope!==scope||!this.validRoute(v,scope)||sheet&&sheet!==v.sheet)throw Error("destination");
+       sheet=v.sheet;
+       expected.set(r.id,await this.deleteHash(r))
+     }
+@@ -175,7 +211,7 @@ const Sync={
+     /* (C3) جلسة اتعلّمت «محتاج تأكيد» وقت ما الشيت ما كانش بيحكم: بتتبعت تاني مرة واحدة أول ما الشيت يبقى بيحكم (api ≥ 2) */
+     const api=+(this.st().api||1);
+     let np=0;revs.forEach((rev,id)=>{const s=this.stateOf(id,rev);if(s==="rejected"||s==="unconfirmed")iss[s]++;if(s==="pending")np++;
+-      const q=s==="unconfirmed"?((this.acks.get(id)||{}).q||{}):null,reck=!!q&&q.st==="unverified"&&q.why!=="missing"&&api>=2&&(+q.api||1)<2;
++      const q=s==="unconfirmed"?((this.acks.get(id)||{}).q||{}):null,reck=!!q&&q.st==="unverified"&&q.why!=="missing"&&q.why!=="unsupported"&&api>=2&&(+q.api||1)<2;
+       if(s==="pending"||reck||(all&&(s==="rejected"||s==="unconfirmed")))out.push(id)});
+     this.issues=iss;this.pendingN=np;
+     /* تنظيف إيصالات جلسات اتحذفت نهائياً من الجهاز */
+@@ -213,25 +249,29 @@ const Sync={
+      بيتبعت دايماً (الشيت القديم بيتجاهله) — علشان أول ping بعد تحديث الشيت يفحص على طول من غير ما يستنى الدورة اللي بعدها. */
+   async verifyList(){
+     const c=[...this.acks.values()].filter(a=>a&&a.u===this.scope&&a.rev!=null&&!(a.q&&a.q.u===this.scope&&a.q.rev>=a.rev)&&!(a.t&&a.t.rev>a.rev)).sort((x,y)=>String(x.vt||"").localeCompare(String(y.vt||""))).slice(0,this.VERIFY*2);
+-    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||r.deleteHold||r.del&&r.deleteScope!==this.scope||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
+-      if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||""})}
++    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||r.deleteHold||r.deleteLost||r.del&&r.deleteScope!==this.scope||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
++      if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||"",version:a.version||"unverified"})}
+     return out.length?out:null},
+   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
+     for(const c of checks){const v=c&&want.get(String(c.id));if(!v)continue;const o=Object.assign({},this.acks.get(v.id)||{id:v.id});o.vt=now;
++      if(o.rev!==v.rev||o.u!==u||o.version&&o.version!==v.version)continue;
+       const have=+c.have||0,sv=this.svOf(c.stored);
++      o.remote=c.stored?.version||"";o.remoteDeleted=!!c.stored?.deleted;
+       if(have!==v.rev||c.match===false)delete o.deleteAck;
+-      if(!have||have<v.rev){["rev","st","h","pu","div","srv","sv","how"].forEach(k=>delete o[k]);o.q={rev:v.rev,st:"unverified",why:have?"behind":"missing",u,at:now,api}}
++      if(!have||have<v.rev&&!o.div){["rev","st","h","pu","div","srv","sv","how"].forEach(k=>delete o[k]);o.q={rev:v.rev,st:"unverified",why:have?"behind":"missing",u,at:now,api}}
+       else if(have>v.rev){Object.assign(o,{st:"older",div:1,srv:have,sv:Object.assign({why:"newer"},sv||{})});delete o.how}
+       else if(c.match===false){Object.assign(o,{st:"same",div:1,srv:have,sv:Object.assign({why:"other"},sv||{})});delete o.how}
+-      else if(c.match===true){delete o.div;delete o.srv;delete o.sv}
++      else if(c.match===true&&o.version&&o.version===c.stored?.version){delete o.div;delete o.srv;delete o.sv}
+       out.push(o)}
+     await this.record(out);return out.length},
+   svOf(x){return x&&typeof x==="object"?{rev:+x.rev||0,upd:String(x.upd||"").slice(0,40),at:String(x.at||"").slice(0,40),mine:x.mine===true?true:x.mine===false?false:null}:null},
+   diverged(){return [...this.acks.values()].map(a=>this.norm(a)).filter(a=>a&&a.div&&a.u===this.scope)},
+   /* «ابعت نسختي كأحدث»: مراجعة جديدة أعلى من اللي على الشيت، بموافقة الأخصائي، وبتتسجل */
+-  async force(id){const cur=await Repo.session(id),a=this.acks.get(id);if(!cur||!a)return;
+-    await Repo.saveSession(Object.assign({},cur),{expectRev:cur._rev,forceRev:Math.max(cur._rev,+a.srv||0)+1,note:"إرسال نسخة الجهاز ده كأحدث بعد اختلاف مع الشيت (بموافقة الأخصائي)"});
+-    this.kick(200)},
++  async force(id,observed){const cur=await Repo.session(id),a=this.acks.get(id);
++    if(!cur||cur._del||!a?.remote||a.remoteDeleted||a.remote!==observed||!a.div||a.rev!==cur._rev||a.u!==this.scope)return false;
++
++    await Repo.saveSession(Object.assign({},cur),{expectRev:cur._rev,forceRev:Math.max(cur._rev,+a.srv||0)+1,decision:{base:observed,u:this.scope},note:"إرسال نسخة الجهاز ده كأحدث بعد اختلاف مع الشيت (بموافقة الأخصائي)"});
++    this.kick(200);return true},
+ 
+   /* ---------------- تجهيز الجلسة للإرسال ---------------- */
+   code(id){id=String(id||"");const m=id.match(/^ar:([^:]+):(.+)$/);
+@@ -300,13 +340,14 @@ const Sync={
+         }
+         const ps=[];for(const id of todo.slice(0,this.BATCH)){try{
+           const row=await DB.get("sessions",id);
+-          if(row?.deleteHold||row?.del&&(row.deleteScope!==this.scope||
++          if(row?.deleteHold||row?.deleteLost||row?.del&&(row.deleteScope!==this.scope||
+             !this.validRoute((await DB.get("meta","route:"+id))?.v,this.scope))){blockedRoute=true;skip.add(id);continue}
+           const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
+         if(!ps.length)continue;
+         await this.send("sessions",ps);
+         ps.forEach(p=>{if(!this.acked(p.id,p.rev))skip.add(p.id)});
+       }
++      await this.monitorPurges();
+       this.pending=(await this.dirty()).length;this.ixRun=null;
+     };
+     try{if(navigator.locks&&navigator.locks.request)await navigator.locks.request("ar-session-sync",{ifAvailable:true},async l=>{if(!l){this.again=true;return}await job()});else await job()}
+@@ -326,7 +367,21 @@ const Sync={
+     this.setSt({lastTryAt:U.now()});
+     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
+     const pre=new Map(),oldT=new Map();
++    const target=sessions.length?await this.capability(cfg):null;
++    if(sessions.length&&!target){
++      await this.record(sessions.map(p=>({id:p.id,q:{rev:p.rev,st:/^[\w:~.\-@]{3,160}$/.test(p.id)?"unverified":"rejected",why:"unsupported",u:requestScope,api:1}})));
++      return
++    }
+     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
++        if(!r||r.rev!==p.rev||r.upd!==p.updatedAt||!!r.del!==!!p.del)throw Error("stale local row");
++        const pin=(await DB.get("meta","route:"+p.id))?.v;
++        if(pin?.u&&pin.u!==requestScope||pin?.sheet&&pin.sheet!==target)throw Error("وجهة مختلفة. راجع الربط الأصلي.");
++        const value=await Codec.dec(r.p);
++        p.sourceKey=await U.sha256(U.canon(value));
++        if(p.legacy&&Repo.legacyDigest)p.legacyKey=await Repo.legacyDigest(value);
++        const choice=(await DB.get("meta","decision:"+p.id))?.v;
++        p.base=choice&&choice.rev===r.rev&&choice.upd===r.upd&&choice.u===requestScope&&!r.del?choice.base:
++          o.u===requestScope&&o.version?o.version:pin?.cas||"";
+         if(p.del){
+           const route=(await DB.get("meta","route:"+p.id))?.v;
+           if(!r?.del||r.deleteHold||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope!==requestScope||!this.validRoute(route,requestScope))
+@@ -343,15 +398,15 @@ const Sync={
+         await this.readDestination(cfg,[],destination)
+       }
+       const body=await this.body(kind,sessions,verify);
+-      if(destination)body.requireDestination=destination;
+-      await this.trackRoutes(sessions,requestScope);
++      if(target){body.requireDestination=target;body.challenge=crypto.randomUUID()}
++      await this.trackRoutes(sessions,requestScope,null,[],target);
+       await this.currentPair(cfg);
+       if(body.token!==cfg.token)throw Error("الربط اتغير");
+       j=await this.transport.post(cfg.url,body,this.TIMEOUT);
+       await this.currentPair(cfg);
+-      if(destination&&j.destination!==destination)throw Error("destination");
++      if(target&&(j.cas!==1||j.destination!==target||j.challenge!==body.challenge))throw Error("destination");
+       if(j.ok&&typeof j.destination==="string"&&/^[a-f0-9]{64}$/.test(j.destination))
+-        await this.trackRoutes(sessions,requestScope,j.destination)
++        await this.trackRoutes(sessions,requestScope,j.destination,j.acks||[])
+     }
+     catch(e){/* الطلب ما وصلش للشيت أكيد (الجهاز أوفلاين، أو الشيت رفض الطلب كله قبل ما يسجل) = مش «محاولة سابقة يمكن تكون وصلت».
+                 غير كده (انقطاع بعد الإرسال أو تأخير) الطلب ممكن يكون اتسجل، فبنفتكره علشان رد «نفس رقم المراجعة» بعدين ما يتحسبش تعارض */
+@@ -364,11 +419,17 @@ const Sync={
+     for(const p of sessions){const a=got.get(String(p.id)),rev=p.rev,pp0=pre.get(p.id)||{},o=Object.assign({},this.acks.get(p.id)||{id:p.id});
+       /* (C3 مراجعة) «الرد ضاع» بس لو المحاولة السابقة للنسخة دي ما اتسجلهاش أي نتيجة (مش إعادة إرسال لرابط جديد بعد ما وصلت) */
+       const pp=Object.assign({},pp0,{tried:!!pp0.tried&&!(o.rev!=null&&o.rev>=rev)});
++      if(a&&["updated","inserted","same"].includes(a.status)&&a.match===true&&
++         (a.rev!==rev||!/^[a-f0-9]{64}$/.test(a.version||"")))throw Error("incomplete receipt");
++      if(a?.status==="conflict"){
++        Object.assign(o,{rev,u,at:now,st:"same",div:1,srv:a.serverRev||0,sv:{why:"other"}});
++        delete o.q;delete o.deleteAck;
++      }
+       const acceptedDelete=!!(p.del&&a&&a.rev===rev&&requestScope===u&&pp.upd===p.updatedAt&&
+         (a.status==="inserted"||a.status==="updated"||
+            (a.status==="same"&&a.match===true&&a.stored?.deleted===true&&a.stored.rev===rev&&
+              !!p.deleteDigest&&a.stored.deleteDigest===p.deleteDigest))&&a.match!==false);
+-      if(p.del&&a&&!acceptedDelete&&
++      if(a?.status==="conflict"){ /* retained both sides */ }else if(p.del&&a&&!acceptedDelete&&
+           (a.status==="inserted"||a.status==="updated"||(a.status==="same"&&a.match!==false))){
+         // The current server cannot prove a tombstone from a same-second timestamp.
+         o.q={rev,st:"unverified",why:"deletion",u,at:now,api}
+@@ -387,6 +448,8 @@ const Sync={
+         else o.q={rev,st:"unknown",raw:String(st==null?"(فاضي)":st).slice(0,40),u,at:now}}
+       // Only a write receipt for this exact tombstone proves acceptance.
+       // "same" on the existing server compares timestamps rounded to seconds.
++      if(a?.stored){o.remote=a.stored.version||"";o.remoteDeleted=!!a.stored.deleted}
++      if(a?.version&&a.match===true&&!o.div&&!o.q)o.version=a.version;
+       if(acceptedDelete){
+         o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest,sheet:p.deleteSheet}
+       }else if(!p.del||o.div||o.q)delete o.deleteAck;
+@@ -426,8 +489,9 @@ const Sync={
+   noteSaved(id,rev){this.lastSaved={id,rev};this.revs.set(id,rev);this.emit()},
+   soon(){clearTimeout(this._soonT);this._soonT=setTimeout(()=>this.refresh(),250)},
+   async refresh(){try{if(!this.running)await this.loadAcks();await this.loadRevs()}catch(e){}this.emit();this.notify()},
++  lateCount(){return Object.keys(Meta.cache).filter(k=>k.startsWith("late:")&&Meta.cache[k]?.unresolved).length},
+   state(){if(!this.on())return {k:"off"};if(Sec.locked)return {k:"lock"};if(!this.revsLoaded)return {k:"load"};
+-    const st=this.st(),c=this.tally(),iss=c.diverged+c.unconfirmed+c.rejected,o={c,iss,n:c.pending,at:st.lastOkAt,msg:st.lastError||"",err:st.errKind||""};
++    const st=this.st(),c=this.tally(),iss=c.diverged+c.unconfirmed+c.rejected+this.lateCount(),o={c,iss,n:c.pending,at:st.lastOkAt,msg:st.lastError||"",err:st.errKind||""};
+     if(st.errKind==="auth")return Object.assign(o,{k:"auth"});
+     if(iss)return Object.assign(o,{k:"issues"});                       /* أي مشكلة معروفة بتبان، مهما كان فيه جلسات بتتبعت أو خطأ اتصال */
+     if(c.pending)return Object.assign(o,{k:st.errKind?"wait":"busy"});
+@@ -449,9 +513,9 @@ const Sync={
+     if(wait>0&&Number.isFinite(wait))this.ageTimer=setTimeout(()=>this.emit(),wait+10);
+     return wait<=0
+   },
+-  healthy(){if(!this.on()||!this.revsLoaded||this.st().errKind||this.pendingExpired())return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
++  healthy(){if(this.lateCount()||!this.on()||!this.revsLoaded||this.st().errKind||this.pendingExpired())return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
+   cnt(n){return n+" "+(n===1?"جلسة":"جلسات")},
+-  issueText(c){const p=[];if(c.diverged)p.push("عليها نسخة تانية في الشيت: "+c.diverged);if(c.unconfirmed)p.push("الشيت ما أكدش استلامها: "+c.unconfirmed);
++  issueText(c){const p=[];if(this.lateCount())p.push("حذف سابق محتاج مراجعة في السلة: "+this.lateCount());if(c.diverged)p.push("عليها نسخة تانية في الشيت: "+c.diverged);if(c.unconfirmed)p.push("الشيت ما أكدش استلامها: "+c.unconfirmed);
+     if(c.rejected)p.push("الشيت رفضها: "+c.rejected);return p.join(" · ")},
+   /* نص واحد للسطر والإعدادات والرسايل (html = للشاشة، من غير html = للرسالة) */
+   summary(s,html){const c=s.c||{},T=x=>html?E(x):x,at=s.at&&html?' <small class="muted">· آخر اتصال بالشيت '+E(this.fmtT(s.at))+'</small>':"";
+@@ -461,6 +525,7 @@ const Sync={
+     if(s.k==="wait")return "⏳ "+this.cnt(s.n)+" محفوظة على الجهاز وهتتبعت تلقائياً أول ما النت يرجع. ("+T(s.msg)+")";
+     if(s.k==="err")return "⚠️ آخر محاولة اتصال فشلت: "+T(s.msg)+". الجلسات محفوظة على الجهاز.";
+     if(s.k==="auth")return "⛔ الإرسال للمشرف متوقف: "+T(s.msg)+" الجلسات محفوظة على الجهاز."+(s.iss?" "+this.issueText(c)+".":"")+(c.pending?" لسه هتتبعت: "+c.pending+".":"");
++    if(s.k==="issues"&&this.lateCount())return "⚠️ "+this.issueText(c)+". راجع الشيت ولقطة الأمان قبل أي تعديل.";
+     if(s.k==="issues")return "⚠️ "+this.cnt(s.iss)+" محتاجة مراجعة — "+this.issueText(c)+"."+tail+" كل الجلسات محفوظة على الجهاز.";
+     return ""},
+   issueList(c,max){const all=[];["diverged","unconfirmed","rejected"].forEach(k=>(c.ids[k]||[]).forEach(id=>all.push([id,k])));
+@@ -571,7 +636,7 @@ Object.assign(Act,{
+     const msg=(newer?"الشيت عنده نسخة تانية أحدث من الجلسة دي":"الشيت عنده نسخة تانية من الجلسة دي")+(sv.mine===false?" جت من جهاز تاني":sv.mine===true?" جت من الجهاز ده قبل كده":"")
+       +". إرسال نسختك كأحدث هيخلي المشرف يشوف نسختك بدل التانية (والتانية بتفضل في سجل الشيت كنسخة قديمة). نكمّل؟";
+     if(!(await UI.confirm(msg,"ابعت نسختي","رجوع")))return;
+-    await Sync.force(id);UI.toast("⏳ نسختك هتتبعت كأحدث.");UI.render()},
++    if(!await Sync.force(id,a.remote)){UI.toast("تعذر تأكيد النسخة. صدّر نسخة احتياطية وراجع اختلاف الشيت.","warn");return}UI.toast("⏳ نسختك هتتبعت كأحدث.");UI.render()},
+   syncPair(){const t=(UI.$("#syncCode")||{}).value||"";try{const i=Sync.decode(t);UI.go("#/pair/"+i.code)}catch(e){UI.toast(e.message,"bad",6000)}},
+   async syncNow(el){if(el)el.disabled=true;try{await Sync.now()}finally{if(el&&el.isConnected)el.disabled=false}},
+   async syncUnpair(){if(!(await UI.confirm("إلغاء الربط مع المشرف؟ الإرسال هيقف، والجلسات على الجهاز ما بتتأثرش.","إلغاء الربط","رجوع")))return;await Sync.unpair();UI.toast("اتلغى الربط.");UI.keepScroll=true;UI.render()}
+diff --git a/App2/source/src/ui2.js b/App2/source/src/ui2.js
+index 31def4a..867e3c9 100644
+--- a/App2/source/src/ui2.js
++++ b/App2/source/src/ui2.js
+@@ -172,7 +172,7 @@ Views._impReview=(v,st)=>{const {res,rows}=st,src=res.source||{};
+        else if(r.planState==="weaker"&&wc&&a!=="skip")h+='<div class="bn warn"><span>⚠️ الخطة في الملف فيها '+NA(wi.a)+' و'+NG(wi.g)+(wi.as?" وملخص تقييم":" ومن غير ملخص تقييم")+'، والحالية فيها '+NA(wc.a)+' و'+NG(wc.g)+(wc.as?" وملخص تقييم":"")+'. الافتراضي: الخطة الحالية تفضل زي ما هي، والجديدة تتحفظ كإصدار وارد غير مفعّل تراجعه من صفحة الطفل.</span></div>';
+        else if(!wi.a&&a!=="skip")h+='<p class="muted small">⚠️ الخطة دي من غير أنشطة — نموذج الجلسة هيفتح من غير قائمة أنشطة لحد ما تضيفها.</p>';
+      }else h+='<p class="muted">لا توجد خطة في الملف لهذا الطفل'+(t&&Repo.activePlan.get(t.id)?' — الخطة الحالية بتفضل زي ما هي.':'.')+'</p>';
+-     if(r.it.legacy.length)h+='<label class="chk"><input type="checkbox" class="imp-leg" data-i="'+i+'"'+(r.withLegacy?" checked":"")+'> استيراد سجلات الجلسات السابقة: '+r.it.legacy.length+' جلسة ('+(a==="new"?r.it.legacy.length:r.legacyNew)+' جديدة، والمكرر بيتجاهل تلقائياً)</label>'
++     if(r.it.legacy.length)h+='<label class="chk"><input type="checkbox" class="imp-leg" data-i="'+i+'"'+(r.withLegacy?" checked":"")+'> استيراد سجلات الجلسات السابقة: '+r.it.legacy.length+' جلسة ('+(a==="new"?r.it.legacy.length:r.legacyNew)+' جديدة، والمكرر المطابق بيتخطّى، والمختلف أو غير المؤكد بيتحفظ منفصل للمراجعة)</label>'
+        +'<p class="muted small imp-leg-note">مش متعلّمة افتراضيًا. لو علّمتها: الجلسات القديمة هتظهر في سجل الطفل <b>وهتدخل في حساب التقدم و«آخر 5» والتقرير الشهري</b>'+(syncOn?'، و<b>الجهاز ده مربوط بالمشرف دلوقتي فهتتبعت للشيت'+(syncNames?' باسم الطفل':' برقم الملف')+'</b>':'، ولو ربطت الجهاز بالمشرف بعدين <b>هتتبعت للشيت</b>')+'.</p>';
+      h+='</div>'+(r.it.plan?'<details><summary>محتوى الخطة</summary><p><b>'+E(r.it.plan.title)+'</b> · '+E(Domains.of(r.it.plan).label)+' · '+r.it.plan.goals.length+' هدف · '+r.it.plan.activities.length+' نشاط'+(r.it.plan.version?' · إصدار المصدر '+E(r.it.plan.version):'')+'</p>'
+        +(r.it.plan.goals.length?'<ol>'+r.it.plan.goals.slice(0,12).map(g=>'<li>'+E(g.text)+'</li>').join("")+'</ol>':'')+'</details>':'')+'</div>';
+@@ -242,6 +242,7 @@ Views.trash=async(v)=>{
+   for(const r of allDrafts){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
+   const link=release&&(await DB.get("meta","sync"))?.v;
+   const scope=link?.enabled&&link.url?await Sync.scopeOf(link.url):null;
++  const alerts=release?(await DB.getAll("meta")).filter(m=>m.key.startsWith("late:")&&m.v?.unresolved===true).map(m=>m.v):[];
+   const origins=new Set();
+   if(release)await Promise.all(records.filter(r=>r.del&&r.deleteScope).map(async r=>{
+     const pin=(await DB.get("meta","route:"+r.id))?.v;
+@@ -251,23 +252,26 @@ Views.trash=async(v)=>{
+   const childRow=c=>{
+     const sessions=records.filter(r=>r.childId===c.id);
+     const hasDraft=allDrafts.some(d=>d.childId===c.id);
+-    const blocked=release&&(hasDraft||sessions.some(r=>!r.del||r.deleteHold||!origins.has(r.id)||r.deleteScope!==scope));
++    const blocked=release&&(hasDraft||sessions.some(r=>!r.del||r.deleteHold||r.deleteLost||!origins.has(r.id)||r.deleteScope!==scope));
+     return '<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> · '+sessions.length+' جلسة'
+       +(blocked?'<br><small>الحذف معلّق. استرجع الطفل لمراجعة '+(hasDraft?'المسودات والجلسات':'الجلسات')+' من غير فقد السلة.</small>':'')
+       +'</span><span class="row">'+button("restoreChild",c.id,"استرجاع")+button("purgeChild",c.id,"حذف نهائي",blocked,true)+'</span></div>'
+   };
+   const sessionRow=s=>{
+     const r=rows.get(s.id),held=release&&r?.deleteHold,known=origins.has(s.id),paired=known&&r.deleteScope===scope;
+-    const state=!known?"الأصل غير معروف. تعذّر التأكيد.":!paired?"الشيت الأصلي غير مربوط.":"بانتظار التحقق من الشيت الأصلي.";
++    const lost=release&&r?.deleteLost;
++    const state=lost?"أرشيف محلي · تم اعتبار الشيت مفقودًا نهائيًا. الحذف البعيد غير مؤكد. ارجع للتعليق قبل الاسترجاع أو الاستئناف.":!known?"الأصل غير معروف. تعذّر التأكيد.":!paired?"الشيت الأصلي غير مربوط.":"بانتظار التحقق من الشيت الأصلي.";
+     return '<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small>'
+       +(release?'<br><small role="status">'+(held?'محفوظة محليًا · الإرسال موقوف. ':'الحذف غير محسوم. ')+state+'</small>':'')
+-      +'</span><span class="row">'+button("restoreSession",s.id,"استرجاع")
+-      +(release?(held?button("resumeDelete",s.id,"استئناف مع الأصل",!paired):button("holdDelete",s.id,"حفظ محلي وإيقاف الإرسال")):"")
+-      +button("purgeSession",s.id,release?"تحقق وحذف نهائي":"حذف نهائي",release&&(held||!paired),true)+'</span></div>'
++      +'</span><span class="row">'+button("restoreSession",s.id,"استرجاع",lost)
++      +(release?(lost?button("reopenDelete",s.id,"الرجوع للتعليق"):held?
++        button("resumeDelete",s.id,"استئناف مع الأصل",!paired)+button("lostDelete",s.id,"الأصل مفقود نهائيًا"):button("holdDelete",s.id,"حفظ محلي وإيقاف الإرسال")):"")
++      +button("purgeSession",s.id,release?"تحقق وحذف نهائي":"حذف نهائي",release&&(held||lost||!paired),true)+'</span></div>'
+   };
+   const confirmed=release?(await DB.getAll("audit")).filter(a=>a.entity==="session"&&a.action==="purge"&&a.confirmed===true).reverse().slice(0,10):[];
+   v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>تقدر تسترجع المحذوف هنا.'
+     +(release?' لو الشيت اختفى، احفظ الجلسة محليًا وصدّر نسخة احتياطية. ده ما بيلغيش طلب خرج بالفعل ولا بيثبت حذف الصف. لو رجع الشيت، اربط بالأصل واستأنف واضغط «إرسال الآن» ثم تحقق قبل الحذف. استرجاع الجلسة بيرجّعها للنشاط وقد يرسلها للوجهة المربوطة.':'')+'</p></div></section>'
++    +(alerts.length?'<div class="card" role="alert"><h2>حذف غير محسوم بعد التحقق السابق</h2><p>قد تكون الجلسة نشطة في الشيت الأصلي. راجع الصف مع المشرف واحتفظ بالنسخة الاحتياطية قبل أي تعديل. لم تتم إعادة الإرسال أو الحذف تلقائيًا.</p>'+alerts.map(a=>'<p><bdi>'+E(a.id)+'</bdi> · '+E(U.fmtDT(a.at))+'</p>').join("")+'</div>':'')
+     +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(childRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+     +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(sessionRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+     +(confirmed.length?'<div class="card"><h2>آخر عمليات حذف الجلسات المؤكدة وقت التنفيذ</h2>'+confirmed.map(a=>'<p><bdi>'+E(a.entityId)+'</bdi> · '+E(U.fmtDT(a.at))+'</p>').join("")+'</div>':'')
+@@ -615,17 +619,29 @@ const Act={
+     try{const r=await Repo.purgeChild(c.id);UI.toast("اتحذف نهائياً ("+r.sessions+" جلسة).");UI.keepScroll=true;UI.render()}catch(e){purgeError(e)}},
+   async holdDelete(el){await Act.changeDeleteHold(el,true)},
+   async resumeDelete(el){await Act.changeDeleteHold(el,false)},
+-  async changeDeleteHold(el,hold){
++  async lostDelete(el){
++    if(await UI.confirm("اعتبار الشيت الأصلي مفقودًا نهائيًا؟ هنحتفظ بالجلسة على الجهاز ونوقف الإرسال والاسترجاع والحذف النهائي. ده لا يلغي طلب سابق ولا يحذف صف الشيت. صدّر نسخة احتياطية لحمايتها من فقد الجهاز. تقدر ترجع للتعليق لاحقًا.","أرشفة محلية"))
++      await Act.changeDeleteHold(el,true,"lost")
++  },
++  async reopenDelete(el){
++    if(await UI.confirm("الرجوع للتعليق هيسمح بالاسترجاع أو الاستئناف لاحقًا. الإرسال يفضل موقوف ومفيش تغيير للوجهة.","الرجوع للتعليق"))
++      await Act.changeDeleteHold(el,true,"reopen")
++  },
++  async changeDeleteHold(el,hold,decision=null){
+     try{
+-      await Repo.holdDelete(el.dataset.id,hold);
++      await Repo.holdDelete(el.dataset.id,hold,decision);
+       UI.toast(hold?"اتحفظت محليًا. الحذف غير محسوم.":"تم الاستئناف. اضغط إرسال الآن وتحقق من الأصل.")
+     }catch(e){purgeError(e)}
+     UI.keepScroll=true;UI.render()
+   },
+   async restoreSession(el){
+-    if(APP.channel==="release"&&(await DB.get("meta","sync"))?.v?.enabled&&
++    const link=APP.channel==="release"?(await DB.get("meta","sync"))?.v||null:undefined;
++    if(link?.enabled&&
+        !await UI.confirm("استرجاع الجلسة هيرجعها للنشاط وقد يرسلها للشيت المربوط حاليًا. اتأكد من الوجهة قبل المتابعة.","استرجاع"))return;
+-    await Repo.setDeleted("sessions",el.dataset.id,false,"session");await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
++    try{
++      if(!await Repo.setDeleted("sessions",el.dataset.id,false,"session",link))throw Error("STALE")
++    }catch(e){UI.toast("تعذر الاسترجاع. راجع حالة الأرشيف والوجهة ثم حاول مجددًا.","warn");UI.render();return}
++    await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
+   async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;await Backup.snapshot("قبل حذف جلسة نهائياً");try{await Repo.purge("sessions",el.dataset.id,"session")}catch(e){purgeError(e);return}UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
+   async restoreDraft(el){const r=await DB.get("drafts",el.dataset.id);if(!r)return;const orig=r.key.replace(/^trash:/,"").replace(/:\d+$/,"");const exists=await DB.get("drafts",orig);
+     const key=exists?orig+"#"+Date.now().toString(36):orig;const rec=Object.assign({},r,{key,del:0,delAt:null});delete rec.del;delete rec.delAt;
+diff --git a/App3/apps-script-c3/Code.gs b/App3/apps-script-c3/Code.gs
+index fb47c35..f5d33e7 100644
+--- a/App3/apps-script-c3/Code.gs
++++ b/App3/apps-script-c3/Code.gs
+@@ -39,7 +39,8 @@ COLS[SH.SESS] = [
+   ["acts", "الأنشطة والاستجابة", "s", 320], ["behavior", "السلوك", "s", 180], ["difficulties", "الصعوبات", "s", 180], ["next", "المطلوب للجلسة القادمة", "s", 180],
+   ["source", "المصدر", "s", 80], ["updatedAt", "آخر تعديل (الجهاز)", "s", 130], ["arrivedAt", "وصلت في", "s", 130], ["device", "الجهاز", "s", 95],
+   ["appVersion", "إصدار التطبيق", "s", 70], ["childId", "معرف الطفل", "s", 200], ["perWeek", "جلسات أسبوعياً (الخطة)", "n", 80], ["domain", "التخصص", "s", 90],
+-  ["deleteDigest", "بصمة طلب الحذف", "s", 130], ["deleteSeal", "بصمة الصف المحذوف", "s", 130]
++  ["deleteDigest", "بصمة طلب الحذف", "s", 130], ["deleteSeal", "بصمة الصف المحذوف", "s", 130],
++  ["contentKey","بصمة المحتوى","s",120], ["version","شاهد المراجعة","s",120]
+ ];
+ COLS[SH.ACT] = [
+   ["sid", "معرف الجلسة", "s", 120], ["rev", "الإصدار", "n", 55], ["current", "حالي", "s", 45], ["center", "المركز", "s", 100], ["specialist", "الأخصائي", "s", 110],
+@@ -329,7 +330,7 @@ function doPost(e) {
+     var out = { ok: true, acks: res.acks, alerts: res.alerts, serverTime: new Date().toISOString(),
+       pairing: { id: p.id, specialist: p.specialist, center: p.centerName }, sheet: ss_().getName(), app: { name: ARLS.name, version: ARLS.version },
+       sync: { api: ARLS.syncApi } };
+-    out.destination = destination;
++    out.destination = destination; out.cas = 1;
+     if (typeof body.challenge === "string" && body.challenge.length <= 64) out.challenge = body.challenge;
+     if (res.checks) out.checks = res.checks;
+     return json_(out);
+@@ -375,27 +376,50 @@ function normSession_(s, p, dev) {
+ // integrity metadata, not authentication. Never infer deletion from timestamps.
+ function deletionSeal_(o) {
+   return sha_(JSON.stringify(COLS[SH.SESS].filter(function (d) {
+-    return d[0] !== "deleteSeal";
++    return d[0] !== "deleteSeal" && d[0] !== "version";
+   }).map(function (d) {
+     var v = o[d[0]];
+     return v == null ? "" : String(v);
+   })));
+ }
++// CAS version binds both the session row and its live activity rows.
++COLS["تاريخ المراجعات"] = COLS[SH.SESS];
++function activityKeys_() {
++  var k=keyMap_(SH.ACT), map=Object.create(null);
++  readAll_(k).forEach(function(row){
++    var o=obj_(k,row);
++    if(o.current!=="نعم")return;
++    (map[o.sid]||(map[o.sid]=[])).push(COLS[SH.ACT].map(function(d){return String(o[d[0]]==null?"":o[d[0]]);}));
++  });
++  return map;
++}
++function versionOf_(o,acts){
++  return sha_(JSON.stringify([deletionSeal_(o),o.deleteSeal||"",acts[o.id]||[]]));
++}
++function contentKey_(s,raw){
++  var legacy=s.legacy && !s.del && /^[a-f0-9]{64}$/.test(raw.legacyKey||"");
++  if(legacy)return sha_(JSON.stringify(["legacy",s.id,s.childId,raw.legacyKey]));
++  return sha_(JSON.stringify([s.id,s.childId,s.del,s.date,s.time,s.duration,s.attendance,s.activities,
++    s.notes,s.flag,s.behavior,s.difficulties,s.next,s.deleteDigest,s.legacy,raw.sourceKey||"",raw.updatedAt||""]));
++}
+ function ingest_(body, p) {
+   var dev = body.device || {}, devId = str_(dev.id, 40) || "?", S = settings_(), now = fmt_(), today = today_();
+   var list = Array.isArray(body.sessions) ? body.sessions.slice(0, 50) : [];
+-  var acks = [], seen = {}, incoming = [];
++  var acks = [], seen = Object.create(null), incoming = [], repeated=Object.create(null);
+   list.forEach(function (raw) {
+     var s = normSession_(raw, p, devId);
+     if (!s) { if (raw && raw.id) acks.push({ id: str_(raw.id, 160), rev: int_(raw.rev, 1, 1), status: "rejected" }); return; }
+     s.appVersion = str_(body.app && body.app.version, 20) || s.appVersion;
+     s.deleteDigest = s.del && /^[a-f0-9]{64}$/.test(raw.deleteDigest) ? String(raw.deleteDigest) : "";
++    s.base=raw.base; s.version="";
++    s.contentKey=contentKey_(s,raw);
++    if(seen[s.id])repeated[s.id]=true;
+     s.deleteSeal = s.deleteDigest ? deletionSeal_(s) : "";
+     if (seen[s.id] && seen[s.id].rev >= s.rev) return; seen[s.id] = s;
+   });
+   Object.keys(seen).forEach(function (k) { incoming.push(seen[k]); });
+ 
+-  var KS = keyMap_(SH.SESS), rows = readAll_(KS), idx = {}, cId = KS.km.id, cRev = KS.km.rev;
++  var KS = keyMap_(SH.SESS), rows = readAll_(KS), idx = Object.create(null), cId = KS.km.id, cRev = KS.km.rev;
+   var duplicates = Object.create(null);
+   rows.forEach(function (r, i) {
+     var id = String(r[cId - 1]);
+@@ -403,18 +427,35 @@ function ingest_(body, p) {
+     idx[id] = i;
+   });
+   /* (C3) النسخة المحفوظة: رقمها وبصمة وقتها (obj_ بيحوّل أي قيمة تاريخ لنفس شكل النص) */
+-  var stored_ = function (i) { var o = obj_(KS, rows[i]); return { deleted: o.status === "محذوفة",
+-    deleteDigest: o.status === "محذوفة" && o.deleteDigest && o.deleteSeal === deletionSeal_(o) ? o.deleteDigest : "",
++  var actKeys=activityKeys_();
++  var stored_ = function (i) { var o = obj_(KS, rows[i]);
++    var safe=o.version && versionOf_(o,actKeys)===o.version;
++    return { version:safe?o.version:"", deleted: o.status === "محذوفة",
++    deleteDigest: safe && o.status === "محذوفة" && o.deleteDigest && o.deleteSeal === deletionSeal_(o) ? o.deleteDigest : "",
+     rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
+   var changed = [], toAppend = [];
+   incoming.forEach(function (s) {
+-    if (s.del && duplicates[s.id]) { acks.push({ id: s.id, rev: s.rev, status: "rejected" }); return; }
++    if (repeated[s.id] || duplicates[s.id]) { acks.push({ id: s.id, rev: s.rev, status: "rejected" }); return; }
+     var i = idx[s.id];
++    if (i === undefined && (s.base || s.del)) {
++      acks.push({id:s.id,rev:s.rev,status:"conflict",match:false,reason:"missing"});return;
++    }
+     if (i === undefined) { var row = rowOf_(KS, s); toAppend.push(row); rows.push(row); idx[s.id] = rows.length - 1; changed.push({ s: s, isNew: true }); acks.push({ id: s.id, rev: s.rev, status: "inserted", match: true, stored: { rev: s.rev, upd: s.updatedAt, at: s.arrivedAt, mine: true } }); return; }
+     var have = int_(rows[i][cRev - 1], 0);
++    var prior=obj_(KS,rows[i]), proof=stored_(i);
++    if(s.rev>have){
++      if(!proof.version||s.base!==proof.version||!body.requireDestination||proof.deleted||
++          s.childId!==prior.childId||s.del&&!s.deleteDigest){
++        acks.push({id:s.id,rev:s.rev,status:"conflict",serverRev:have,match:false,stored:proof});return;
++      }
++      // Append before replacing. Earlier activity rows are retained with their revision.
++      var history=keyMap_("تاريخ المراجعات");
++      appendRows_("تاريخ المراجعات",history,[rowOf_(history,prior)]);
++    }
+     if (s.rev > have) { var old = obj_(KS, rows[i]); var nr = rowOf_(KS, s, rows[i]); rows[i] = nr; writeRows_(SH.SESS, KS, i + 2, [nr]); changed.push({ s: s, isNew: false, old: old }); acks.push({ id: s.id, rev: s.rev, status: "updated", match: true, stored: { rev: s.rev, upd: s.updatedAt, at: s.arrivedAt, mine: true } }); }
+     else { var sc = stored_(i); /* (C3) نفس الرقم: هل هي نفس النسخة؟ أقدم: الشيت عنده نسخة تانية أحدث */
+-      acks.push({ id: s.id, rev: s.rev, status: s.rev === have ? "same" : "older", serverRev: have, match: s.rev === have ? sameStamp_(sc.upd, s.updatedAt) : false, stored: sc }); }
++      acks.push({ id: s.id, rev: s.rev, status: s.rev === have ? "same" : "older", serverRev: have, match: s.rev !== have ? false : !sc.version ? (s.base===undefined?sameStamp_(sc.upd,s.updatedAt):false) :
++        (!s.updatedAt||!sc.upd)&&s.base===undefined?null:prior.contentKey===s.contentKey, version:sc.version, stored: sc }); }
+   });
+   appendRows_(SH.SESS, KS, toAppend);
+ 
+@@ -430,6 +471,22 @@ function ingest_(body, p) {
+     appendRows_(SH.ACT, KA, arows);
+   }
+ 
++  // A partial write has no valid version. Refuse subsequent mutations until inspected.
++  if(changed.length){
++    if(SpreadsheetApp.flush)SpreadsheetApp.flush();
++    actKeys=activityKeys_();
++    var live=readAll_(KS);
++    changed.forEach(function(x){
++      var i=idx[x.s.id],o=obj_(KS,live[i]);
++      if(deletionSeal_(o)!==deletionSeal_(x.s)||(actKeys[o.id]||[]).length!==(x.s.del?0:x.s.activities.length))throw Error("CAS_READBACK");
++      var ver=versionOf_(o,actKeys);
++      KS.sh.getRange(i+2,KS.km.version).setValue(ver);
++      rows[i][KS.km.version-1]=ver;
++      acks.forEach(function(a){if(a.id===x.s.id){a.version=ver;a.stored=stored_(i);}});
++    });
++    if(SpreadsheetApp.flush)SpreadsheetApp.flush();
++  }
++
+   /* ملخص الأطفال المتأثرين + التنبيهات */
+   var all = rows.map(function (r) { return obj_(KS, r); });
+   var kids = {}; changed.forEach(function (x) { if (x.s.childId) kids[x.s.childId] = 1; if (x.old && x.old.childId) kids[x.old.childId] = 1; });
+@@ -443,7 +500,7 @@ function ingest_(body, p) {
+       if (!v || typeof v !== "object") return; var id = str_(v.id, 160); if (!/^[\w:~.\-@]{3,160}$/.test(id)) return;
+       var rev = int_(v.rev, 0, 0, 1000000), upd = str_(v.upd, 40).replace("T", " ").slice(0, 19), i = idx[id];
+       if (duplicates[id] || i === undefined) { checks.push({ id: id, have: 0, match: false, stored: null }); return; }
+-      var sc = stored_(i); checks.push({ id: id, have: sc.rev, match: sc.rev === rev ? sameStamp_(sc.upd, upd) : false, stored: sc });
++      var sc = stored_(i); checks.push({ id: id, have: sc.rev, match: sc.rev === rev ? (v.version ? v.version===sc.version : sameStamp_(sc.upd, upd)) : false, stored: sc });
+     }); }
+ 
+   /* الجهاز */
+@@ -452,7 +509,7 @@ function ingest_(body, p) {
+   if (changed.length) refreshToday_(false);
+   var by = {}; acks.forEach(function (a) { var k = a.status === "same" && a.match === false ? "samex" : a.status; by[k] = (by[k] || 0) + 1; });
+   return { acks: acks, alerts: alerts.length, device: devId, checks: checks,
+-    summary: body.kind === "ping" ? "اتصال ✓" + (checks ? " · فحص " + checks.length : "") : Object.keys(by).map(function (k) { return { inserted: "جديدة", updated: "محدّثة", same: "مكررة", samex: "نفس الإصدار بنسخة مختلفة", older: "أقدم", rejected: "مرفوضة" }[k] + " " + by[k]; }).join(" · ") + (alerts.length ? " · تنبيهات " + alerts.length : "") };
++    summary: body.kind === "ping" ? "اتصال ✓" + (checks ? " · فحص " + checks.length : "") : Object.keys(by).map(function (k) { return { inserted: "جديدة", updated: "محدّثة", same: "مكررة", samex: "نفس الإصدار بنسخة مختلفة", older: "أقدم", conflict:"تعارض في المراجعة", rejected: "مرفوضة" }[k] + " " + by[k]; }).join(" · ") + (alerts.length ? " · تنبيهات " + alerts.length : "") };
+ }
+ 
+ /* (C3) نفس النسخة؟ true / false — ولو أي بصمة فاضية: null (مش عارف) */
+diff --git a/tests/test_batch3.py b/tests/test_batch3.py
+index f6c053a..08c20b3 100644
+--- a/tests/test_batch3.py
++++ b/tests/test_batch3.py
+@@ -29,7 +29,7 @@ CASES = {
+     "retry": ("three offline verification failures, restore network", "purged", 0),
+     "child": ("purge parent of pending session", "held", 1),
+     "draft": ("purge parent with existing draft despite session delivery", "held", 0),
+-    "late-edit": ("remote revision arrives after verify read", "recoverable", 1),
++    "late-edit": ("remote revision rejected after verify read", "purged", 0),
+     "changed": ("change local content without revision bump", "held", 0),
+     "late-response": ("unpair during verification round trip", "held", 0),
+     "duplicate": ("send identical deletion twice after losing first reply", "purged", 0),
+@@ -80,7 +80,9 @@ SCRIPT = """async ([code,mode,stage])=>{
+        const row={...await S.payload(id),del:0,rev:3,notes:'synthetic remote edit'};
+        const data=await S.body('sessions',[row]);
+        data.device.id='other-device';
+-       await window.mockPost(data);faults++
++       const rejected=await window.mockPost(data);
++       if(rejected.acks[0]?.status!=="conflict")throw Error("resurrection accepted");
++       faults++
+      }
+    }
+    return reply
+diff --git a/tests/test_delete_reconcile.py b/tests/test_delete_reconcile.py
+index fed95d1..646bfeb 100644
+--- a/tests/test_delete_reconcile.py
++++ b/tests/test_delete_reconcile.py
+@@ -53,7 +53,8 @@ SCENARIO = """async ([code,mode])=>{
+    const payload={...await S.payload(id),rev:3,del:0,notes:'other device'};
+    const body=await S.body('sessions',[payload]);
+    body.device.id='device-B';
+-   await mockPost(body)
++   const attempted=await mockPost(body);
++   if(attempted.acks[0]?.status!=="conflict")throw Error("late overwrite not rejected")
+  }
+  if(mode==='changed-content'){
+    const row=await DB.get('sessions',id);
+@@ -86,8 +87,8 @@ def main():
+         browser=pw.chromium.launch(channel='chrome')
+         for mode in ('lost','remote-edit','relink','different','stale-tab','changed-content','offline','concurrent','old-receipt','unlink-first'):
+             r=observe(browser,app,mode,SCENARIO)
+-            held=mode not in ('lost','relink')
+-            active=int(mode in ('remote-edit','different','stale-tab','unlink-first'))
++            held=mode not in ('lost','relink','remote-edit')
++            active=int(mode in ('different','stale-tab','unlink-first'))
+             ok=(r['after']==dict(rows=1,active=active) and r['kept']==held
+                 and r['error']==('DELETE_NOT_CONFIRMED' if held else '')
+                 and (mode!='lost' or (r['lost'] and r['mid']['active']==0))
+diff --git a/tests/test_integrity4.py b/tests/test_integrity4.py
+new file mode 100644
+index 0000000..33cae70
+--- /dev/null
++++ b/tests/test_integrity4.py
+@@ -0,0 +1,235 @@
++"""Run from repository root with python -B tests/test_integrity4.py APP.html OUTPUT.json.
++Synthetic Chrome/IndexedDB clients and an isolated Apps Script emulator per case.
++"""
++import hashlib
++import json
++from pathlib import Path
++import subprocess
++import sys
++
++from playwright.sync_api import sync_playwright
++from observe_sync import NODE
++
++# Check content in the independent Sheet, not only echoed acknowledgements.
++LAB = NODE.replace("rows:rows.length,", """rows:rows.length,
++  history:(sheetDump(ctx)['تاريخ المراجعات']||[]).slice(1).map(r=>r.includes('winner')?'winner':r.includes('original')?'original':'other'),
++  notes:['original','local','winner','tab-edit'].filter(n=>rows.some(r=>r.includes(n))),""").replace(
++    "if(line==='null'){", """if(line==='"manual"'){
++      const sh=ctx.__state.ss.getSheetByName('الجلسات');
++      sh.getRange(2,sh.dump()[1].indexOf('محذوفة')+1).setValue('نشطة');
++      console.log('true');return;
++    } if(line==='null'){""")
++CASES = ("two-stale-devices", "missing-base", "same-time", "before-delete",
++         "during-delete", "late-edit", "lost-retry", "restart", "stale-proof",
++         "offline", "conflict-reload", "two-tabs", "resolve", "resolve-stale", "manual", "manual-after-read")
++
++SETUP = """async ([code,mode,first])=>{
++ const {Repo:R,Sync:S,DB,U}=ARST,id='case-session',childId='case-child';
++ clearTimeout(S.timer); S.kick=()=>{};
++ const info=S.decode(code);
++ const t=window.test4={id,R,S,DB,mode,log:[],faults:0,offline:false};
++ t.get=()=>DB.get('sessions',id);
++ t.sync=()=>S.run(true);
++ t.mark=()=>R.setDeleted('sessions',id,true,'session');
++ t.edit=async(notes='local',cur)=>{cur=cur||await R.session(id);
++   return R.saveSession({...cur,notes},{expectRev:cur._rev})};
++ t.other=async(patch={},device='second')=>{
++   const p={...t.original,rev:2,notes:'winner',base:t.initial,...patch};
++   const body=await S.body('sessions',[p]);
++   body.device.id=device;body.requireDestination=t.destination;
++   const res=await mockPost(body);
++   if(!res.ok||!res.acks?.length)throw Error('no remote acknowledgement');
++   const a=res.acks[0];t.log.push(device+'-'+a.status);return a
++ };
++ t.win=async()=>{const a=await t.other();
++   if(a.status!=='updated'||!a.version||a.version===t.initial)throw Error('remote setup failed');
++   t.winner=a.version};
++ S.transport={post:async(url,body)=>{
++   if(url!==info.url)throw Error('unexpected destination');
++   if(t.offline){t.faults++;throw Error('offline')}
++   const p=body.sessions?.[0];
++   if(p?.del&&mode==='during-delete'&&!t.faults){await t.win();t.faults++}
++   const res=await mockPost(body);
++   if(p){
++     const a=res.acks?.[0];t.log.push(a?.status||'no-ack');
++     if(a?.status==='inserted'){t.original=structuredClone(p);t.initial=a.version;t.destination=res.destination}
++     if(p.del)t.tomb=a?.version;
++     if((a?.status==='updated'&&['lost-retry','restart'].includes(mode))||
++        (mode==='lost-retry'&&a?.status==='same'&&t.faults<3)){
++       t.faults++;
++       if(mode==='restart')return new Promise(()=>{});
++       throw Error('dropped after commit')
++     }
++   }
++   if(t.purging&&body.kind==='ping'&&mode==='late-edit'&&!t.faults){
++     t.faults++;t.late=(await t.other({rev:9,base:t.tomb})).status
++   }
++   if(t.purging&&body.kind==='ping'&&mode==='manual-after-read'&&!t.faults){
++     await mockPost('manual');t.faults++
++   }
++   return res
++ }};
++ if(first){
++   await S.pair(info);
++   await R.saveChild({id:childId,name:'Synthetic'},{isNew:true});
++   await R.saveSession({id,childId,nonce:'fixture',date:U.today(),notes:'original',activities:[]},{isNew:true});
++   await t.sync();
++   if(!t.initial||!t.destination||S.stateOf(id,1)!=='delivered')throw Error('missing initial receipt')
++ }
++}"""
++
++ACTION = """async final=>{
++ const t=test4,{R,S,id,mode}=t;
++ const checks={};
++ if(final)await t.sync();
++ else if(mode==='two-stale-devices'){
++   await t.win();
++   for(const dev of ['first','third']){
++     const a=await t.other({rev:99,notes:'local'},dev);
++     checks[dev]=a.status==='conflict'
++   }
++ }else if(mode==='missing-base'){
++   for(const base of [undefined,'']){
++     const a=await t.other({base,rev:99});checks[base===undefined?'absent':'empty']=a.status==='conflict'
++   }
++ }else if(mode==='same-time'){
++   const a=await t.other({rev:1});checks.mismatch=a.match===false&&a.status==='same'
++ }else if(['before-delete','during-delete','late-edit','stale-proof','manual','manual-after-read'].includes(mode)){
++   if(mode==='before-delete')await t.win();
++   await t.mark();await t.sync();
++   if(mode==='manual')checks.injected=await mockPost('manual');
++   if(mode==='stale-proof'){
++     const a=await t.DB.get('sync',id);a.deleteAck.digest='0'.repeat(64);await S.record([a])
++   }
++   t.purging=true;let blocked=false;
++   try{await R.purge('sessions',id,'session')}catch(e){blocked=true}
++   const row=await t.get();
++   if(mode==='manual-after-read'){
++     checks.injected=t.faults===1;
++     checks.alert=!!(await t.DB.get('meta','late:'+id))?.v.unresolved;
++     checks.honest=!S.allDelivered()&&!S.healthy();
++     checks.snapshot=(await t.DB.getAll('snapshots')).some(s=>s.p?.data?.sessions?.some(x=>x.id===id&&x.p.notes==='original'));
++   }else if(mode==='late-edit'){
++     checks.injected=t.faults===1&&['rejected','conflict'].includes(t.late);
++     checks.recoverable=!!row?.del||(await t.DB.getAll('snapshots')).some(s=>s.p?.data?.sessions?.some(x=>x.id===id&&x.p.notes==='original'))
++   }else{
++     checks.held=blocked&&!!row?.del&&row.p.notes==='original';
++     if(mode==='during-delete')checks.injected=t.faults===1;
++     if(!['manual','stale-proof'].includes(mode))checks.unresolved=S.stateOf(id,row?.rev)==='diverged'
++   }
++ }else if(mode==='two-tabs'){
++   let blocked=false;
++   try{await t.edit('local',window.openForm)}catch(e){blocked=true}
++   checks.staleForm=blocked;
++   await t.sync();checks.local=(await t.get()).p.notes==='tab-edit'
++ }else{
++   await t.edit();
++   if(mode==='offline'){
++     t.offline=true;await t.sync();t.offline=false;
++     checks.disconnected=t.faults>0&&S.stateOf(id,2)!=='delivered'
++   }
++   if(['offline','conflict-reload','resolve','resolve-stale'].includes(mode))await t.win();
++   await t.sync();
++   if(mode.startsWith('resolve')){
++     checks.detected=S.stateOf(id,2)==='diverged'&&(await t.get()).p.notes==='local';
++     if(mode==='resolve-stale'){
++       const next=await t.other({base:t.winner,rev:3,notes:'tab-edit'});
++       checks.changed=next.status==='updated'
++     }
++     checks.bound=await S.force(id,'stale')===false;
++     checks.authorized=await S.force(id,t.winner)===true;
++     await t.sync()
++   }
++   if(['restart','lost-retry'].includes(mode)){
++     checks.interrupted=t.faults===1&&S.stateOf(id,2)!=='delivered'&&(await mockPost(null)).notes[0]==='local';
++     if(mode==='lost-retry'){
++       for(let i=0;i<3;i++)await t.sync();
++       checks.retries=t.faults===3&&t.log.filter(x=>x==='same').length===3
++     }
++   }
++ }
++ const row=await t.get(),state=row&&S.stateOf(id,row.rev);
++ if(['offline','conflict-reload'].includes(mode))checks.preserved=row?.p.notes==='local'&&state==='diverged';
++ if(final||mode==='lost-retry'){
++   if(mode!=='conflict-reload')checks.recovered=state==='delivered'&&row?.p.notes==='local'&&t.log.includes('same')
++ }
++ const remote=await mockPost(null);
++ if(mode.startsWith('resolve')){
++   checks.recovery=row?.p.notes==='local'&&state===(mode==='resolve'?'delivered':'diverged');
++   checks.history=remote.history.join()==='original,winner'
++ }
++ if(['restart','lost-retry'].includes(mode))checks.once=remote.history.join()==='original';
++ const deleted=['late-edit','stale-proof'].includes(mode);
++ const want=['lost-retry','restart','resolve'].includes(mode)?'local':['two-tabs','resolve-stale'].includes(mode)?'tab-edit':
++   ['manual','manual-after-read','missing-base','same-time'].includes(mode)?'original':'winner';
++ checks.remote=remote.rows===1&&remote.active===Number(!deleted)&&(deleted||remote.notes.join()===want);
++ return {checks,remote,state,log:t.log,faults:t.faults}
++}"""
++
++
++def run(browser, html, mode):
++    ctx = browser.new_context(service_workers="block")
++    url = "http://127.0.0.1:8897/"
++    ctx.route("**/*", lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8")
++              if route.request.url == url else route.abort())
++    with subprocess.Popen(["node", "-e", LAB], stdin=subprocess.PIPE,
++                          stdout=subprocess.PIPE, encoding="utf8") as proc:
++        try:
++            code = json.loads(proc.stdout.readline())
++
++            def post(data):
++                proc.stdin.write(json.dumps(data)+"\n")
++                proc.stdin.flush()
++                return json.loads(proc.stdout.readline())
++
++            ctx.expose_function("mockPost", post)
++
++            def load(page, first=False):
++                page.goto(url) if first or page.url == "about:blank" else page.reload()
++                page.wait_for_function("()=>window.ARST?.Sync.ready && document.querySelector('#view')?.textContent.trim()")
++                page.evaluate(SETUP, [code, mode, first])
++
++            page = ctx.new_page()
++            load(page, True)
++            if mode == "two-tabs":
++                other = ctx.new_page()
++                load(other)
++                other.evaluate("async()=>{window.openForm=await test4.R.session(test4.id)}")
++                page.evaluate("async()=>{await test4.edit('tab-edit');await test4.sync()}")
++                page = other
++            if mode == "restart":
++                # Abandon the page with the committed write still awaiting a response.
++                page.evaluate("async()=>{await test4.edit();void test4.sync()}")
++                page.wait_for_function("()=>test4.faults===1", timeout=5000)
++                stages = [page.evaluate("""async()=>({
++                  checks:{interrupted:test4.S.stateOf(test4.id,2)!=='delivered'&&
++                    (await mockPost(null)).notes.join()==='local'},log:test4.log})""")]
++            else:
++                stages = [page.evaluate(ACTION, False)]
++            if mode in ("restart", "conflict-reload"):
++                load(page)
++                stages.append(page.evaluate(ACTION, True))
++            return dict(ok=all(all(s["checks"].values()) for s in stages), stages=stages)
++        finally:
++            proc.terminate()
++            ctx.close()
++
++
++if __name__ == "__main__":
++    html = Path(sys.argv[1]).read_bytes()
++    out = Path(sys.argv[2])
++    cases = {}
++    result = dict(app=hashlib.sha256(html).hexdigest(), cases=cases,
++                  gas=hashlib.sha256(Path("App3/apps-script-c3/Code.gs").read_bytes()).hexdigest())
++    with sync_playwright() as pw:
++        browser = pw.chromium.launch(channel="chrome")
++        result["chrome"] = browser.version
++        for mode in CASES:
++            try:
++                cases[mode] = run(browser, html, mode)
++            except Exception as exc:
++                cases[mode] = dict(ok=False, error=str(exc).splitlines()[0][:150])
++            out.write_text(json.dumps(result, indent=2), encoding="utf8")
++            print(mode, cases[mode]["ok"], cases[mode].get("error", ""), flush=True)
++        browser.close()
++    sys.exit(int(not all(row["ok"] for row in cases.values())))
+diff --git a/tests/test_legacy4.py b/tests/test_legacy4.py
+new file mode 100644
+index 0000000..189ad2e
+--- /dev/null
++++ b/tests/test_legacy4.py
+@@ -0,0 +1,77 @@
++"""Synthetic App1 v9.1.0 export shapes in an offline disposable browser."""
++import hashlib
++import json
++from pathlib import Path
++import sys
++from playwright.sync_api import sync_playwright
++
++CASES = """async()=>{
++ const {Repo,Importers,ImportApply:I,Backup,DB,Domains}=ARST;
++ const results=[],ok=(name,value)=>{if(!value)throw Error(name);results.push(name)};
++ const child={id:"ar:test:7",name:"Synthetic"},source={center:{id:"test"}};
++ const ex=Domains.byId["sensory-integration"].library.items[0];
++ const ref={library:"ar.sensory.exlib",id:ex.id};
++ const item={ref,title:ex.title,response:0};
++ const l={id:"s",date:"2026-01-01",stage:1,items:[item,item]};
++ const read=data=>Importers.read(new File([JSON.stringify(data)],"synthetic.json"));
++ const plans=(...rows)=>read({format:"ar.treatment-plans",formatVersion:1,source,
++   items:[{child,legacySessions:rows}]});
++ const apply=async res=>{
++   const rows=await I.analyze(res);
++   rows[0].withLegacy=true;
++   return I.apply(rows,res)
++ };
++ const first=await apply(await plans(l,l));
++ const id=I.legacyId(child.id,l.id),a=await Repo.session(id);
++ ok("duplicate import inserts once",first.legacy===1&&a.activities.length===2);
++ ok("original retained",a.source.original.items[0].ref.id===ex.id);
++ const hash=s=>Repo.legacyDigest(s),h=await hash(a);
++ ok("digest",/^[a-f0-9]{64}$/.test(h));
++ const raw={id:"s",d:l.date,stage:1,abs:false,note:"",items:[{e:ex.id,r:0,n:""},{e:ex.id,r:0}]};
++ const alt=await read({format:"ar.legacy-sessions",formatVersion:1,source,
++   children:[{childId:child.id,name:child.name,sessions:[raw]}]});
++ const b=I.legacySession(child.id,alt.items[0].legacy[0],{id:"p",activities:[{id:"different",ref}]},alt.source);
++ b.rev=1;ok("App1 formats, optional defaults and local IDs",a.activities[0].k!==b.activities[0].k&&
++    b.activities[0].activityId==="different"&&await hash(b)===h);
++ ok("repeat import",(await apply(alt)).legacy===0&&!(await Backup.quarantine()).length);
++ for(const [name,change] of Object.entries({
++   response:x=>x.activities[0].response=2,notes:x=>x.notes="edited",
++   multiplicity:x=>x.activities.pop(),library:x=>x.source.original.items[0].ref.library="custom",
++   sameTitleDistinctRef:x=>x.source.original.items[0].ref.id=9999,
++   stage:x=>x.source.stage=2,child:x=>x.source.childId="other",
++   missingRef:x=>delete x.source.original.items[0].ref,
++   preBatch4:x=>delete x.source.original,
++   normal:x=>x.source.type="local"
++ })){const x=structuredClone(a);change(x);ok(name,await hash(x)!==h)}
++ const body=await Backup.fileBody(),r=body.data.sessions.find(x=>x.id===id);
++ r.p={...b,rev:1,updatedAt:r.upd};r.createdAt=b.createdAt;
++ const preview=async()=>Backup.preview(await Backup.seal(body));
++ ok("merge equivalent",(await preview()).conflicts===0);
++ r.p.activities[1].notes="different";
++ ok("merge changed",(await preview()).conflicts===1);
++ const changed={...l,items:[item,{...item,response:2}]};
++ await apply(await plans(changed,changed));await apply(await plans(changed));
++ const held=await Backup.quarantine();
++ ok("changed duplicate quarantined once",held.length===1&&held[0].record.p.activities[1].response===3);
++ ok("live preserved",await hash(await Repo.session(id))===h);
++ const normal={...r,id:"ordinary",nonce:"new",p:{...r.p,id:"ordinary",nonce:"new",source:{type:"local"}}};
++ await ARST.Store.commit({puts:[{store:"sessions",rec:normal}]});
++ const mixed=await Backup.fileBody();
++ const prior=await Backup.preview(mixed);
++ mixed.data.sessions.find(x=>x.id==="ordinary").p.activities[0].k="changed";
++ ok("mixed backup retains strict ordinary comparison",(await Backup.preview(await Backup.seal(mixed))).conflicts===prior.conflicts+1);
++ return results
++}"""
++
++if __name__ == "__main__":
++    app, output = map(Path, sys.argv[1:])
++    with sync_playwright() as pw:
++        browser = pw.chromium.launch(channel="chrome")
++        page = browser.new_page(offline=True)
++        page.goto(app.resolve().as_uri())
++        page.wait_for_function("()=>window.ARST && document.querySelector('#view')?.textContent.trim()")
++        passed = page.evaluate(CASES)
++        browser.close()
++    report = {"sha256": hashlib.sha256(app.read_bytes()).hexdigest(), "passed": passed}
++    output.write_text(json.dumps(report, indent=2), encoding="utf-8")
++    print(report)
+diff --git a/tests/test_legacy_wire4.py b/tests/test_legacy_wire4.py
+new file mode 100644
+index 0000000..2fbb14e
+--- /dev/null
++++ b/tests/test_legacy_wire4.py
+@@ -0,0 +1,54 @@
++"""Exercise the same legacy import through two client representations and the sheet emulator."""
++import hashlib
++import json
++import sys
++from pathlib import Path
++from playwright.sync_api import sync_playwright
++from observe_sync import observe
++
++SCENARIO = """async ([code])=>{
++ const {Repo:R,Importers,ImportApply:I,DB,Sync:S,Domains,U}=ARST;
++ S.kick=()=>{};
++ await S.pair(S.decode(code));
++ const checks={},statuses=[];
++ S.transport={post:async(_,body)=>{
++   const r=await window.mockPost(body);
++   for(const p of body.sessions){
++     checks.noRawProvenance=!JSON.stringify(p).includes('original')&&!!p.legacyKey;
++     statuses.push(r.acks[0].status)
++   }
++   return r
++ }};
++ const ex=Domains.byId["sensory-integration"].library.items[0];
++ const child={id:"ar:test:22",name:"Synthetic"};
++ const source={center:{id:"test"}};
++ const file={format:"ar.treatment-plans",formatVersion:1,source,items:[{child,legacySessions:[
++   {id:'s22',date:'2026-01-01',stage:1,items:[{ref:{library:'ar.sensory.exlib',id:ex.id},title:ex.title,response:0}]}]}]};
++ const parsed=await Importers.read(new File([JSON.stringify(file)],"synthetic.json"));
++ const rows=await I.analyze(parsed);rows[0].withLegacy=true;await I.apply(rows,parsed);
++ const id=I.legacyId(child.id,'s22');
++ await S.run(true);checks.created=S.stateOf(id,1)==='delivered';
++ const r=await DB.get('sessions',id);
++ const reset=async()=>{await DB.tx(['sessions','sync'],'readwrite',s=>{s.sessions.put(r);s.sync.clear()});await S.run(true)};
++ r.p.activities[0].k=U.uuid();r.p.activities[0].activityId="local-only";
++ r.p.source.importedAt="2099-01-01";r.upd="2099-01-01T00:00:00.000Z";
++ await reset();checks.equivalent=S.stateOf(id,1)==='delivered';
++ r.p.source.original.items[0].ref.id="other-library-item";
++ await reset();checks.conflict=S.stateOf(id,1)==='diverged';
++ const remote=await mockPost(null);
++ checks.unique=remote.rows===1&&remote.active===1;
++ checks.repeats=statuses.join()==="inserted,same,same";
++ return {checks,statuses,remote}
++}"""
++
++if __name__ == "__main__":
++    html=Path(sys.argv[1]).read_bytes()
++    with sync_playwright() as pw:
++        browser=pw.chromium.launch(channel='chrome')
++        result=observe(browser,html,'legacy',SCENARIO)
++        browser.close()
++    result.update(app=hashlib.sha256(html).hexdigest(),
++                  gas=hashlib.sha256(Path('App3/apps-script-c3/Code.gs').read_bytes()).hexdigest())
++    Path(sys.argv[2]).write_text(json.dumps(result,indent=2),encoding='utf8')
++    print(result)
++    sys.exit(int(not all(result["checks"].values())))
+diff --git a/tests/test_recovery4.py b/tests/test_recovery4.py
+new file mode 100644
+index 0000000..b206549
+--- /dev/null
++++ b/tests/test_recovery4.py
+@@ -0,0 +1,90 @@
++"""Offline synthetic release recovery. Run with APP.html OUTPUT.json."""
++import hashlib
++import json
++import sys
++from pathlib import Path
++
++from playwright.sync_api import sync_playwright
++
++
++def inspect(html):
++    checks = {}
++    with sync_playwright() as pw:
++        browser = pw.chromium.launch(channel="chrome")
++        page = browser.new_page(service_workers="block", viewport={"width": 390, "height": 844})
++        page.set_default_timeout(6000)
++        url = "http://127.0.0.1:8899/"
++        page.route("**/*", lambda r: r.fulfill(body=html, content_type="text/html; charset=utf-8")
++                   if r.request.url == url else r.abort())
++        page.goto(url)
++        page.locator("#view").get_by_text("طفل جديد").first.wait_for()
++        page.evaluate("""async()=>{
++          const {Repo:R,Sync:S,U,DB}=ARST;
++          S.kick=()=>{};
++          await R.saveChild({id:"kid",name:"Synthetic"},{isNew:true});
++          await R.saveSession({id:"rec",childId:"kid",nonce:"fixture",date:U.today(),
++            activities:[],notes:"retained"},{isNew:true});
++          await DB.tx(["meta"],"readwrite",s=>{
++            s.meta.put({key:"route:rec",v:{u:"original",sheet:"test-sheet"}});
++            s.meta.put({key:"late:other",v:{id:"other",at:U.now(),unresolved:true}})
++          });
++          await R.setDeleted("sessions","rec",true,"session");
++          location.hash="#/trash"
++        }""")
++
++        def button(action):
++            return page.locator(f'#view [data-a="{action}"][data-id="rec"]')
++
++        def row():
++            return page.evaluate('()=>ARST.DB.get("sessions","rec")')
++
++        before = row()
++        button("holdDelete").click()
++        button("lostDelete").click()
++        page.locator('#modal [data-mv="1"]').click()
++        checks["cancel"] = row() == dict(before, deleteHold=True)
++        button("lostDelete").click()
++        page.locator('#modal [data-mv="0"]').click()
++        button("reopenDelete").wait_for()
++        page.reload()
++        button("reopenDelete").wait_for()
++        checks["offlineArchive"] = row() == dict(before, deleteHold=True, deleteLost=True)
++        checks["disabled"] = (button("restoreSession").is_disabled() and
++                              button("purgeSession").is_disabled() and not button("resumeDelete").count())
++        checks["lateAlert"] = "other" in page.locator('#view [role="alert"]').inner_text()
++        checks["blocked"] = page.evaluate("""async()=>{
++          const {Repo:R}=ARST;
++          const results=[];
++          for(const fn of [()=>R.holdDelete("rec",false),
++            ()=>R.setDeleted("sessions","rec",false,"session"),
++            ()=>R.purge("sessions","rec","session")]){
++            try{await fn();results.push("unexpected")}catch(e){results.push(e.code||e.message)}
++          }
++          return results
++        }""") == ["DELETE_ARCHIVED", "DELETE_ARCHIVED", "DELETE_NOT_CONFIRMED"]
++        button("reopenDelete").click()
++        page.locator('#modal [data-mv="0"]').click()
++        button("resumeDelete").wait_for()
++        checks["stillHeld"] = button("resumeDelete").is_disabled() and row() == dict(before, deleteHold=True)
++        button("restoreSession").click()
++        button("restoreSession").wait_for(state="detached")
++        restored = row()
++        checks["content"] = not restored["del"] and restored["p"] == before["p"]
++        checks["provenance"] = page.evaluate("""async()=>{
++          const {DB}=ARST,route=(await DB.get("meta","route:rec")).v;
++          const events=(await DB.getAll("audit")).filter(a=>a.entityId==="rec"&&a.scope==="original");
++          return route.u==="original"&&route.sheet==="test-sheet"&&
++            events.every(a=>a.action==="restore"||a.sheet===route.sheet)&&
++            events.map(a=>a.action).join(",")==="delete,delete-hold,delete-lost,delete-reopen,restore"
++        }""")
++        browser.close()
++    return checks
++
++
++if __name__ == "__main__":
++    html = Path(sys.argv[1]).read_bytes()
++    checks = inspect(html)
++    result = json.dumps(dict(sha256=hashlib.sha256(html).hexdigest(), checks=checks), indent=2)
++    Path(sys.argv[2]).write_text(result + "\n", encoding="utf-8")
++    print(result)
++    sys.exit(int(not all(checks.values())))

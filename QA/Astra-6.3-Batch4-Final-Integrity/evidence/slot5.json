@@ -1,0 +1,59 @@
+{
+  "G01": {
+    "ok": true,
+    "checks": {
+      "A_diverged": true,
+      "F1": true,
+      "F2": true,
+      "T3": true,
+      "T1": true,
+      "T1b": true,
+      "I1-I3": true
+    }
+  },
+  "G02": {
+    "ok": true,
+    "checks": {
+      "B_diverged": true,
+      "T2": true,
+      "T2b": true,
+      "F1": true,
+      "F2": true,
+      "T1": true,
+      "T1b": true,
+      "I1-I3": true
+    }
+  },
+  "G03": {
+    "ok": true,
+    "checks": {
+      "rejected": true,
+      "F1": true,
+      "F2": true,
+      "T1": true,
+      "T1b": true,
+      "T2": true,
+      "T2b": true
+    }
+  },
+  "G04": {
+    "ok": true,
+    "checks": {
+      "unconfirmed": true,
+      "F1": true,
+      "F2": true,
+      "T1": true,
+      "T1b": true
+    }
+  },
+  "G05": {
+    "ok": true,
+    "checks": {
+      "states": true,
+      "F1_offline": true,
+      "F2_offline": true,
+      "F1_online": true,
+      "F2_online": true
+    }
+  }
+}
