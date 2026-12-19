@@ -1,0 +1,50 @@
+name: Batch 3 isolated P0
+on:
+  push:
+    branches: [dev/astra-6.3-batch3-p0]
+    paths-ignore:
+      - 'QA/**'
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Build and pin
+        run: |
+          git rev-parse HEAD
+          python -m pip install playwright==1.55.0
+          python tests/test_source_pin.py
+          python tests/test_qa_export.py
+          AR_CHANNEL=trial python App2/source/build.py
+          AR_CHANNEL=release python App2/source/build.py
+          mkdir site
+          cp App2/source/dist-trial/AR-Session-Tracker-TRIAL.html site/index.html
+          sha256sum site/index.html App2/source/dist/AR-Session-Tracker.html App3/apps-script-c3/Code.gs
+      - name: Local simulation only
+        run: |
+          app=App2/source/dist/AR-Session-Tracker.html
+          node tests/c3/test_gas_c3.js App3/apps-script-c3 gas.json >/dev/null 2>&1
+          node -e "const r=require('./gas.json');if(r.total!==12||r.passed!==12)process.exit(1)"
+          python tests/check_trial.py >/dev/null 2>&1
+          python tests/test_batch2_boundaries.py site/index.html >/dev/null 2>&1
+          python tests/test_batch2_recovery.py "$app" recovery.json >/dev/null 2>&1
+          python tests/test_two_tabs.py "$app" >/dev/null 2>&1
+          python tests/test_delete_reconcile.py "$app" >/dev/null 2>&1
+          python tests/test_delete_ack.py "$app" >/dev/null 2>&1
+          python tests/test_trash_ui.py "$app" >/dev/null 2>&1
+          python tests/test_batch3.py "$app" p0.json >/dev/null 2>&1
+      - name: G01 through G21
+        run: python tests/run_c31_local.py >/dev/null 2>&1

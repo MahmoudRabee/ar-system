@@ -8,7 +8,7 @@
      ws  = مساحة العمل (جاهزة لتعدد المستخدمين/المراكز مستقبلاً — حالياً "local")
      p   = المحتوى: كائن عادي، أو نص مشفّر AES-256-GCM لو اتفعّلت كلمة السر
    ===================================================================================== */
-const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch2-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
+const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch3-p0-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
   sig:"Designed & Developed by Ahmed Rabie",ip:"Intellectual Property © Ahmed Rabie"};
 const WS="local";
 
@@ -228,6 +228,7 @@ const Repo={
   childList(includeDeleted){return [...this.children.values()].filter(c=>includeDeleted||!c._del).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ar"))},
   findChild(id){if(this.children.has(id))return this.children.get(id);for(const c of this.children.values())if((c.aliases||[]).includes(id))return c;return null},
   audit(entity,id,action,rev,before,after,note){const o={uid:U.uuid(),ws:WS,at:U.now(),entity,entityId:id,action,rev,p:{before:before===undefined?null:before,after:after===undefined?null:after,note:note||""}};
+    if(["delete","restore","purge","delete-pending","delete-hold","delete-resume"].includes(action))o.device=Meta.get("device","");
     const by=typeof Staff!=="undefined"?Staff.stamp():null;if(by)o.by=by; /* (1.4.0) مين عمل التعديل */
     return o},
 
@@ -254,52 +255,80 @@ const Repo={
           if((v?.enabled?v.url:null)!==(route?.enabled?route.url:null)){
             S[store].transaction.abort();return
           }
-          const old=S.sync.get(id);
-          old.onsuccess=()=>{
-            const origin=old.result?.u||old.result?.q?.u||scope;
-            if(origin){rec.awaitDeleteAck=true;rec.deleteScope=origin}
+          // A current pairing is not evidence of where this record was sent.
+          const pin=S.meta.get("route:"+id);
+          pin.onsuccess=()=>{
+            const origin=pin.result?.v;
+            rec.awaitDeleteAck=true;
+            rec.deleteScope=origin&&!origin.ambiguous&&typeof origin.u==="string"&&origin.sheet?origin.u:"";
             S[store].put(rec)
           }
         }
-      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;S[store].put(rec)}
+      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;delete rec.deleteHold;S[store].put(rec)}
       S.audit.add(this.audit(entity,id,del?"delete":"restore",rec.rev,null,null));out=rec}},"strict");
     if(out){const back=await DB.get(store,id);if(!back||back.del!==out.del)throw new Error("VERIFY_FAILED")}
     Store.changes++;Bus.emit({type:"changed",stores:[store]});return !!out;
   },
+  async holdDelete(id,hold){
+    const row=await DB.get("sessions",id);
+    if(!row?.del||typeof hold!=="boolean")throw Error("NOT_IN_TRASH");
+    if(!!row.deleteHold===hold)return false;
+    const cfg=(await DB.get("meta","sync"))?.v;
+    const scope=cfg?.enabled?await Sync.scopeOf(cfg.url):null;
+    const audit=this.audit("session",id,hold?"delete-hold":"delete-resume",row.rev);
+    audit.scope=row.deleteScope||"";
+    await Store.commit({puts:[{store:"sessions",rec:{...row,deleteHold:hold}}],
+      adds:[{store:"audit",rec:audit}],guard:{store:"sessions",id,
+        check:r=>U.canon(r)===U.canon(row)||"DELETE_NOT_CONFIRMED",
+        beforeWrite(S,write,abort){
+          if(hold)return write();
+          const m=S.meta.get("sync"),pin=S.meta.get("route:"+id);
+          pin.onsuccess=()=>{
+            const v=pin.result?.v;
+            if(!scope||scope!==row.deleteScope||v?.u!==scope||!v.sheet||v.ambiguous||
+              U.canon(m.result?.v)!==U.canon(cfg))return abort("DELETE_NOT_CONFIRMED");
+            write()
+          }
+        }}});
+    return true
+  },
   // Check the durable pairing, receipts and current trash records in the same
   // write transaction as the purge. Never trust a rendered badge or stale cache.
-  async purgeGate(ids,childId=null,plans=[],drafts=[]){
+  async purgeGate(ids,childId=null,plans=[],drafts=[],safety=null){
     if(APP.channel!=="release")return {};
     const cfg=(await DB.get("meta","sync"))?.v;
     const url=cfg?.enabled?cfg.url:null;
     const scope=url?await Sync.scopeOf(url):null;
     const rows=await Promise.all(ids.map(id=>DB.get("sessions",id)));
+    const deny=()=>{throw Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"})};
+    if(drafts.length||rows.some(r=>!r?.del||!scope||r.deleteHold||r.deleteScope!==scope||!r.awaitDeleteAck))deny();
+    const saved=new Map((safety?.p?.data?.sessions||[]).map(r=>[r.id,U.canon(r)]));
+    if(rows.some(r=>saved.get(r.id)!==U.canon(r)))deny();
     const snapshots=new Map(rows.filter(Boolean).map(r=>[r.id,U.canon(r)]));
-    let confirmed;
+    let confirmed;const started=performance.now();
     if(url&&rows.length){
       try{confirmed=await Sync.verifyDeletes(rows,cfg)}
       catch(_){const e=Error("DELETE_NOT_CONFIRMED");e.code=e.message;throw e}
     }
-    return {stores:["sessions","sync","plans","drafts"],beforeWrite(S,write,abort){
+    return {stores:["sessions","sync","plans","drafts","snapshots"],beforeWrite(S,write,abort){
       const stop=()=>abort("DELETE_NOT_CONFIRMED");
+      const safe=S.snapshots.get(safety.id);
       const m=S.meta.get("sync");
       m.onsuccess=()=>{
         const live=m.result?.v;
-        if((live?.enabled?live.url:null)!==url||live?.token!==cfg?.token)return stop();
+        if(U.canon(safe.result)!==U.canon(safety)||U.canon(live)!==U.canon(cfg))return stop();
         const checkRows=rows=>{
           if(!rows.length)return write();
           let remaining=rows.length;
           for(const r of rows){
             if(U.canon(r)!==snapshots.get(r.id))return stop();
-            const req=S.sync.get(r.id);
-            req.onsuccess=()=>{
-              const a=req.result;
-              if(url||a||r.awaitDeleteAck||r.deleteScope){
-                const proof=a?.deleteAck;
-                if(!url||!r.del||!proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
-                   proof.digest!==confirmed.get(r.id)||proof.upd!==r.upd||proof.u!==a.u||(url&&proof.u!==scope))return stop();
-              }
-              if(!--remaining)write()
+            const req=S.sync.get(r.id),pin=S.meta.get("route:"+r.id);
+            pin.onsuccess=()=>{
+              const a=req.result,proof=a?.deleteAck,v=pin.result?.v;
+              if(!scope||!v||v.ambiguous||v.u!==scope||!v.sheet||proof?.sheet!==v.sheet||
+                 !proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
+                 proof.digest!==confirmed.get(r.id)||proof.upd!==r.upd||proof.u!==a.u||proof.u!==scope)return stop();
+              if(!--remaining){if(performance.now()-started>=Sync.TIMEOUT)return stop();write()}
             }
           }
         };
@@ -335,23 +364,32 @@ const Repo={
   },
   async purgeChild(id){
     const c=await DB.get("children",id);if(!c||!c.del)throw new Error("NOT_IN_TRASH");
-    await Backup.verifiedSnapshot("قبل الحذف النهائي لطفل",await Backup.stateForRestore());
+    const safety=await Backup.verifiedSnapshot("قبل الحذف النهائي لطفل",await Backup.stateForRestore());
     const plans=await DB.getAll("plans","childId",IDBKeyRange.only(id)),sess=await DB.getAll("sessions","childId",IDBKeyRange.only(id)),drafts=(await DB.getAll("drafts")).filter(d=>d.childId===id);
+    if(drafts.length||U.canon(safety.p.data.plans.filter(r=>r.childId===id))!==U.canon(plans)||
+       U.canon(safety.p.data.children.find(r=>r.id===id))!==U.canon(c))
+      return this.recordPending("child",id,c.rev,Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"}));
     try{await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
-      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")}],
-      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
+      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")},...sess.map(r=>({store:"audit",rec:this.purgeAudit(r,safety)}))],
+      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts,safety)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
     this.children.delete(id);this.activePlan.delete(id);this.stats.delete(id);return {plans:plans.length,sessions:sess.length}
   },
   /* حذف نهائي — من سلة المحذوفات فقط، وبعد نسخة أمان */
+  purgeAudit(row,safety){
+    const event=this.audit("session",row.id,"purge",row.rev,row.p,null,"حذف محلي بعد الفحص");
+    return {...event,confirmed:APP.channel==="release",scope:row.deleteScope||"",snapshot:safety.id}
+  },
   async purge(store,id,entity){
+    if(store==="children")return this.purgeChild(id);
     if(store==="sessions"){
       const row=await DB.get(store,id);
       if(!row?.del)throw new Error("NOT_IN_TRASH");
+      const safety=await Backup.verifiedSnapshot("قبل حذف جلسة",await Backup.stateForRestore());
       try{return await Store.commit({
         deletes:[{store,key:id}],
-        adds:[{store:"audit",rec:this.audit(entity,id,"purge",row.rev,null,null,"حذف نهائي من سلة المحذوفات")}],
+        adds:[{store:"audit",rec:this.purgeAudit(row,safety)}],
         guard:{store,id,check:cur=>cur?.del&&cur.rev===row.rev&&cur.upd===row.upd?true:"MISSING",
-          ...await this.purgeGate([id])}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
+          ...await this.purgeGate([id],null,[],[],safety)}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
     }
     await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||!cur.del)return;S[store].delete(id);S.audit.add(this.audit(entity,id,"purge",cur.rev,null,null,"حذف نهائي من سلة المحذوفات"))}},"strict");
     Store.changes++;Bus.emit({type:"changed",stores:[store]});
@@ -405,7 +443,14 @@ const Repo={
     let already=false;
     try{
       await Store.commit({puts:[{store:"sessions",rec}],adds:[{store:"audit",rec:au}],deletes:draftKey?[{store:"drafts",key:draftKey}]:[],
-        guard:{store:"sessions",id:s.id,check:cur=>{
+        guard:{store:"sessions",id:s.id,beforeWrite(S,write){
+            if(!isNew||APP.channel!=="release")return write();
+            const key="route:"+s.id,prior=S.meta.get(key);
+            prior.onsuccess=()=>{
+              S.meta.put({key,v:prior.result?{ambiguous:true}:{virgin:true}});
+              write()
+            }
+          },check:cur=>{
           if(isNew){if(cur){if(cur.nonce&&cur.nonce===rec.nonce){already=true;return "ALREADY"}return "EXISTS"}return true}
           if(!cur)return "MISSING";if(cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
     }catch(e){if(already){if(draftKey)await this.dropDraft(draftKey);return {ok:true,already:true}}throw e}
@@ -925,9 +970,10 @@ const Backup={
   previewError(){return this.fail("PREVIEW_STALE","البيانات أو الربط أو النسخة اتغيرت. افتح المعاينة من جديد.")},
   readSet(S,done){
     const rows={},meta=["sync","crypto","syncRecv","settings",Library.KEY];
-    let remaining=DATA_STORES.length+1+meta.length;
+    let remaining=DATA_STORES.length+2+meta.length;
     const take=(name,req)=>{req.onsuccess=()=>{rows[name]=req.result;if(!--remaining)done(rows)}};
     for(const k of [...DATA_STORES,"sync"])take(k,S[k].getAll());
+    take("routes",S.meta.getAll(IDBKeyRange.bound("route:","route;",false,true)));
     for(const k of meta)take("meta:"+k,S.meta.get(k))
   },
   async stateForRestore(){
@@ -965,7 +1011,7 @@ const Backup={
     const state=await this.stateForRestore(),replace=mode==="replace";
     if(epoch!==Codec.epoch)throw this.previewError();
     const expected=U.canon(state),link=state["meta:sync"]?.v;
-    const ack=new Map(state.sync.map(x=>[x.id,x]));
+    const ack=new Map(state.sync.map(x=>[x.id,x])),routes=new Set(state.routes.filter(x=>!x.v?.virgin).map(x=>x.key.slice(6)));
     const scope=link?.enabled?await Sync.scopeOf(link.url):null;
     const removed=[],conflicts=[],puts=[],holds=[],seen=new Set(state.audit.map(a=>a.uid));
     const sum={mode,added:0,updated:0,kept:0,conflicts:0};
@@ -982,7 +1028,7 @@ const Backup={
       const a=ack.get(r.id);
       const state=scope?Sync.stateOf.call({norm:Sync.norm,DELIVERED:Sync.DELIVERED,MAXMISS:Sync.MAXMISS,acks:ack,scope},r.id,r.rev)
         :a||r.deleteScope||r.awaitDeleteAck?"other-destination":"local";
-      removed.push({id:r.id,date:r.date,state,protected:!!(link?.enabled||a||r.deleteScope||r.awaitDeleteAck)})
+      removed.push({id:r.id,date:r.date,state,protected:!!(link?.enabled||a||routes.has(r.id)||r.deleteHold||r.deleteScope||r.awaitDeleteAck)})
     };
     const ambiguous=new Set();
     for(const k of ["children","plans","sessions"]){
@@ -995,14 +1041,14 @@ const Backup={
           if(!replace&&old&&U.canon(await plain(old))===U.canon(inc)){sum.kept++;continue}
           await hold(k,inc);continue
         }
-        if(replace&&k==="sessions"&&!old&&ack.has(r.id))watch(r)
+        if(replace&&k==="sessions"&&!old&&(ack.has(r.id)||routes.has(r.id)))watch(r)
         const activePlan=k==="plans"&&!r.del&&r.status==="active";
         if(activePlan&&active.has(r.childId)&&active.get(r.childId)!==r.id){
           if(replace)throw this.fail("AMBIGUOUS_PLAN","فيه خطتين نشطتين لنفس الطفل. راجع الملف.");
           ambiguous.add(r.childId);await hold(k,inc);continue
         }
         const same=old&&U.canon(await plain(old))===U.canon(inc);
-        if(!replace&&(old&&!same||!old&&k!=="children"&&ambiguous.has(r.childId)||!old&&k==="sessions"&&ack.has(r.id))){
+        if(!replace&&(old&&!same||!old&&k!=="children"&&ambiguous.has(r.childId)||!old&&k==="sessions"&&(ack.has(r.id)||routes.has(r.id)))){
           if(k==="children")ambiguous.add(r.id);
           if(k==="plans")ambiguous.add(r.childId);
           await hold(k,inc);continue

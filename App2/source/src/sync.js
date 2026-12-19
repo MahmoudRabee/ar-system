@@ -59,6 +59,49 @@ const Sync={
        (live.centerId||"")!==(cfg.centerId||"")||this.scope!==await this.scopeOf(cfg.url))
       throw Error("اتغير الربط. اقفل التبويبات القديمة وافتح التطبيق من جديد.");
   },
+  // Durable first outbound route, independent of the disposable sync cache.
+  // Keep the first scope; a second active destination makes deletion ambiguous.
+  async trackRoutes(sessions,u,sheet=null){
+    if(!sessions.length)return;
+    await DB.tx(["meta","sessions"],"readwrite",(S,t)=>{
+      for(const p of sessions){
+        const key="route:"+p.id,req=S.meta.get(key),read=S.sessions.get(p.id);
+        read.onsuccess=()=>{
+          const r=read.result,v=req.result?.v;
+          if(sheet===null&&(!r||r.deleteHold||!!r.del!==!!p.del||r.rev!==p.rev||r.upd!==p.updatedAt)){
+            t.abort();return
+          }
+          if(p.del){
+            if(!this.validRoute(v,u)||p.deleteSheet!==v.sheet||r?.deleteScope!==u||r?.deleteHold){
+              t.abort();return
+            }
+            return
+          }else{
+            // Only a locally created, never-routed session can establish a first origin.
+            const next=v?.virgin===true?{u,sheet:""}:v?.u?{...v}:{ambiguous:true};
+            if(next.u!==u||sheet&&next.sheet&&next.sheet!==sheet)next.ambiguous=true;
+            if(sheet&&!next.ambiguous)next.sheet=sheet;
+            if(U.canon(next)!==U.canon(v||{}))S.meta.put({key,v:next})
+          }
+        }
+      }
+    },"strict")
+  },
+  validRoute(v,u){
+    return !!(v&&v.u===u&&!v.ambiguous&&typeof v.sheet==="string"&&/^[a-f0-9]{64}$/.test(v.sheet))
+  },
+  async readDestination(cfg,query,sheet){
+    const body=await this.body("ping",[],query);
+    body.challenge=crypto.randomUUID();
+    await this.currentPair(cfg);
+    if(body.token!==cfg.token)throw Error("pair");
+    const nonce=body.challenge,start=performance.now();
+    const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
+    await this.currentPair(cfg);
+    if(!reply?.ok||reply.challenge!==nonce||reply.destination!==sheet||
+       performance.now()-start>=this.TIMEOUT)throw Error("unverified");
+    return reply
+  },
   async deleteHash(r){
     return U.sha256(U.canon({id:r.id,rev:r.rev,upd:r.upd,del:1,childId:r.childId,p:await Codec.dec(r.p)}))
   },
@@ -68,19 +111,19 @@ const Sync={
     if(!rows.length)return new Map();
     await this.currentPair(cfg);
     const scope=await this.scopeOf(cfg.url);
-    const expected=new Map();
+    const expected=new Map(),start=performance.now();
+    let sheet;
     for(const r of rows){
-      if(!r.del||r.deleteScope&&r.deleteScope!==scope)throw Error("destination");
+      const v=(await DB.get("meta","route:"+r.id))?.v;
+      if(!r.del||r.deleteHold||r.deleteScope!==scope||!this.validRoute(v,scope)||sheet&&sheet!==v.sheet)throw Error("destination");
+      sheet=v.sheet;
       expected.set(r.id,await this.deleteHash(r))
     }
     for(let i=0;i<rows.length;i+=this.VERIFY){
       const part=rows.slice(i,i+this.VERIFY);
       const query=part.map(r=>({id:r.id,rev:r.rev,upd:r.upd}));
-      const body=await this.body("ping",[],query);
-      await this.currentPair(cfg);
-      if(body.token!==cfg.token)throw Error("pair");
-      const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
-      if(!reply.ok||!Array.isArray(reply.checks))throw Error("unverified");
+      const reply=await this.readDestination(cfg,query,sheet);
+      if(!Array.isArray(reply.checks)||performance.now()-start>=this.TIMEOUT)throw Error("unverified");
       for(const r of part){
         const found=reply.checks.filter(c=>c.id===r.id), c=found[0];
         if(found.length!==1||c.have!==r.rev||c.match!==true||c.stored?.deleted!==true||c.stored.rev!==r.rev||
@@ -170,7 +213,7 @@ const Sync={
      بيتبعت دايماً (الشيت القديم بيتجاهله) — علشان أول ping بعد تحديث الشيت يفحص على طول من غير ما يستنى الدورة اللي بعدها. */
   async verifyList(){
     const c=[...this.acks.values()].filter(a=>a&&a.u===this.scope&&a.rev!=null&&!(a.q&&a.q.u===this.scope&&a.q.rev>=a.rev)&&!(a.t&&a.t.rev>a.rev)).sort((x,y)=>String(x.vt||"").localeCompare(String(y.vt||""))).slice(0,this.VERIFY*2);
-    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
+    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||r.deleteHold||r.del&&r.deleteScope!==this.scope||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
       if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||""})}
     return out.length?out:null},
   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
@@ -244,14 +287,21 @@ const Sync={
     const job=async()=>{
       /* (1.4.1) كل جلسة بتتبعت مرة واحدة بالكتير في التشغيلة: لو الشيت ما ردّش عليها أو رفضها ما بتلفش 40 مرة وتقفل الطابور على الباقي.
          اللي ما اتبعتتش قبل كده بتتبعت الأول. «إرسال الآن» بيعيد محاولة المرفوضة واللي محتاجة تأكيد مرة. */
-      const skip=new Set(),tAt=id=>{const a=this.acks.get(id);return a&&a.t&&a.t.at?Date.parse(a.t.at)||1:0};this.ixRun=new Map();
+      let blockedRoute=false;const skip=new Set(),tAt=id=>{const a=this.acks.get(id);return a&&a.t&&a.t.at?Date.parse(a.t.at)||1:0};this.ixRun=new Map();
       for(let round=0;round<40;round++){
         const ids=await this.dirty(manual);this.pending=this.pendingN;this.emit();
         const todo=ids.filter(id=>!this.bad.has(id)&&!skip.has(id)).sort((a,b)=>tAt(a)-tAt(b)); /* جلسة اتعذّر تجهيزها (نادر جداً) ما توقفش الباقي */
-        if(!todo.length){if(manual||Date.now()-this.lastPing>this.HEARTBEAT)await this.send("ping",[],await this.verifyList());break}
+        if(!todo.length){
+          if(manual||Date.now()-this.lastPing>this.HEARTBEAT){
+            const list=await this.verifyList();
+            if(list||!blockedRoute)await this.send("ping",[],list)
+          }
+          break
+        }
         const ps=[];for(const id of todo.slice(0,this.BATCH)){try{
           const row=await DB.get("sessions",id);
-          if(row?.del&&row.deleteScope&&row.deleteScope!==this.scope){skip.add(id);continue}
+          if(row?.deleteHold||row?.del&&(row.deleteScope!==this.scope||
+            !this.validRoute((await DB.get("meta","route:"+id))?.v,this.scope))){blockedRoute=true;skip.add(id);continue}
           const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
         if(!ps.length)continue;
         await this.send("sessions",ps);
@@ -272,24 +322,36 @@ const Sync={
     if(APP.channel!=="release")throw new Error("المزامنة غير متاحة في النسخة التجريبية.");
     const cfg=this.cfg();
     await this.currentPair(cfg);
-    const requestScope=sessions.some(p=>p.del)?await this.scopeOf(cfg.url):null;
+    const requestScope=await this.scopeOf(cfg.url);
     this.setSt({lastTryAt:U.now()});
     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
     const pre=new Map(),oldT=new Map();
     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
         if(p.del){
-          if(!r?.del||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope&&r.deleteScope!==requestScope)
+          const route=(await DB.get("meta","route:"+p.id))?.v;
+          if(!r?.del||r.deleteHold||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope!==requestScope||!this.validRoute(route,requestScope))
             throw Error("الحذف معلّق. أعد ربط الشيت الأصلي وجرّب تاني.");
+          p.deleteSheet=route.sheet;
           p.deleteDigest=await this.deleteHash(r)
         }
         pre.set(p.id,{h,upd:r&&r.upd||"",tried:!!(o.t&&o.t.rev===p.rev&&h&&o.t.h===h)});oldT.set(p.id,o.t||null);o.t={rev:p.rev,h,at:U.now()};recs.push(o)}
       await this.record(recs)}
     let j;try{
+      const destination=sessions.find(p=>p.del)?.deleteSheet;
+      if(destination){
+        if(sessions.some(p=>p.del&&p.deleteSheet!==destination))throw Error("destination");
+        await this.readDestination(cfg,[],destination)
+      }
       const body=await this.body(kind,sessions,verify);
+      if(destination)body.requireDestination=destination;
+      await this.trackRoutes(sessions,requestScope);
       await this.currentPair(cfg);
       if(body.token!==cfg.token)throw Error("الربط اتغير");
       j=await this.transport.post(cfg.url,body,this.TIMEOUT);
-      await this.currentPair(cfg)
+      await this.currentPair(cfg);
+      if(destination&&j.destination!==destination)throw Error("destination");
+      if(j.ok&&typeof j.destination==="string"&&/^[a-f0-9]{64}$/.test(j.destination))
+        await this.trackRoutes(sessions,requestScope,j.destination)
     }
     catch(e){/* الطلب ما وصلش للشيت أكيد (الجهاز أوفلاين، أو الشيت رفض الطلب كله قبل ما يسجل) = مش «محاولة سابقة يمكن تكون وصلت».
                 غير كده (انقطاع بعد الإرسال أو تأخير) الطلب ممكن يكون اتسجل، فبنفتكره علشان رد «نفس رقم المراجعة» بعدين ما يتحسبش تعارض */
@@ -326,7 +388,7 @@ const Sync={
       // Only a write receipt for this exact tombstone proves acceptance.
       // "same" on the existing server compares timestamps rounded to seconds.
       if(acceptedDelete){
-        o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest}
+        o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest,sheet:p.deleteSheet}
       }else if(!p.del||o.div||o.q)delete o.deleteAck;
       out.push(o)}
     await this.record(out);

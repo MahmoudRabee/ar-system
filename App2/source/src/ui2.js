@@ -229,17 +229,48 @@ Views.backup=async(v)=>{
 /* ---------------- سلة المحذوفات ---------------- */
 function purgeError(e){
   if(e.code==="DELETE_NOT_CONFIRMED"){
-    UI.toast("الحذف معلّق. استرجع الطفل لو عنده جلسات نشطة. اتصل بالشيت الأصلي واضغط إرسال الآن ثم أعد المحاولة، أو استرجع من السلة.","warn",9500);
+    UI.toast("الحذف معلّق. استرجع الطفل لمراجعة الجلسات والمسودات. اتصل بالشيت الأصلي واضغط إرسال الآن ثم أعد المحاولة، أو استرجع من السلة.","warn",9500);
     return
   }
   UI.toast("فشل الحذف: "+(e.message||e),"bad")
 }
 Views.trash=async(v)=>{
   const kids=Repo.childList(true).filter(c=>c._del),sess=(await Repo.sessions({includeDeleted:true})).filter(s=>s._del);
-  const drafts=[];for(const r of await DB.getAll("drafts")){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
-  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>المحذوف هنا لسه موجود وتقدر تسترجعه. للحذف النهائي لازم تأكيد جديد من الشيت الأصلي. لو الربط اتغيّر ارجع للشيت الأصلي واضغط إرسال الآن، أو استرجع الجلسة.</p></div></section>'
-   +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(c=>'<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> <small class="muted">'+((Repo.stats.get(c.id)||{}).count||0)+' جلسة</small></span><span class="row"><button class="btn sm" data-a="restoreChild" data-id="'+E(c.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeChild" data-id="'+E(c.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
-   +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(s=>'<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small></span><span class="row"><button class="btn sm" data-a="restoreSession" data-id="'+E(s.id)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeSession" data-id="'+E(s.id)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+  const release=APP.channel==="release";
+  const records=await DB.getAll("sessions"),rows=new Map(records.map(r=>[r.id,r]));
+  const allDrafts=await DB.getAll("drafts"),drafts=[];
+  for(const r of allDrafts){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
+  const link=release&&(await DB.get("meta","sync"))?.v;
+  const scope=link?.enabled&&link.url?await Sync.scopeOf(link.url):null;
+  const origins=new Set();
+  if(release)await Promise.all(records.filter(r=>r.del&&r.deleteScope).map(async r=>{
+    const pin=(await DB.get("meta","route:"+r.id))?.v;
+    if(pin?.u===r.deleteScope&&pin.sheet&&!pin.ambiguous)origins.add(r.id)
+  }));
+  const button=(action,id,label,disabled=false,danger=false)=>'<button class="btn sm'+(danger?' ghost danger':'')+'" data-a="'+action+'" data-id="'+E(id)+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
+  const childRow=c=>{
+    const sessions=records.filter(r=>r.childId===c.id);
+    const hasDraft=allDrafts.some(d=>d.childId===c.id);
+    const blocked=release&&(hasDraft||sessions.some(r=>!r.del||r.deleteHold||!origins.has(r.id)||r.deleteScope!==scope));
+    return '<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> · '+sessions.length+' جلسة'
+      +(blocked?'<br><small>الحذف معلّق. استرجع الطفل لمراجعة '+(hasDraft?'المسودات والجلسات':'الجلسات')+' من غير فقد السلة.</small>':'')
+      +'</span><span class="row">'+button("restoreChild",c.id,"استرجاع")+button("purgeChild",c.id,"حذف نهائي",blocked,true)+'</span></div>'
+  };
+  const sessionRow=s=>{
+    const r=rows.get(s.id),held=release&&r?.deleteHold,known=origins.has(s.id),paired=known&&r.deleteScope===scope;
+    const state=!known?"الأصل غير معروف. تعذّر التأكيد.":!paired?"الشيت الأصلي غير مربوط.":"بانتظار التحقق من الشيت الأصلي.";
+    return '<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small>'
+      +(release?'<br><small role="status">'+(held?'محفوظة محليًا · الإرسال موقوف. ':'الحذف غير محسوم. ')+state+'</small>':'')
+      +'</span><span class="row">'+button("restoreSession",s.id,"استرجاع")
+      +(release?(held?button("resumeDelete",s.id,"استئناف مع الأصل",!paired):button("holdDelete",s.id,"حفظ محلي وإيقاف الإرسال")):"")
+      +button("purgeSession",s.id,release?"تحقق وحذف نهائي":"حذف نهائي",release&&(held||!paired),true)+'</span></div>'
+  };
+  const confirmed=release?(await DB.getAll("audit")).filter(a=>a.entity==="session"&&a.action==="purge"&&a.confirmed===true).reverse().slice(0,10):[];
+  v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>تقدر تسترجع المحذوف هنا.'
+    +(release?' لو الشيت اختفى، احفظ الجلسة محليًا وصدّر نسخة احتياطية. ده ما بيلغيش طلب خرج بالفعل ولا بيثبت حذف الصف. لو رجع الشيت، اربط بالأصل واستأنف واضغط «إرسال الآن» ثم تحقق قبل الحذف. استرجاع الجلسة بيرجّعها للنشاط وقد يرسلها للوجهة المربوطة.':'')+'</p></div></section>'
+    +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(childRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+    +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(sessionRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
+    +(confirmed.length?'<div class="card"><h2>آخر عمليات حذف الجلسات المؤكدة وقت التنفيذ</h2>'+confirmed.map(a=>'<p><bdi>'+E(a.entityId)+'</bdi> · '+E(U.fmtDT(a.at))+'</p>').join("")+'</div>':'')
    +'<div class="card"><h2>مسودات متجاهَلة ('+drafts.length+')</h2>'+(drafts.length?drafts.map(d=>'<div class="snap"><span><b>'+E((Repo.children.get(d.childId)||{}).name||"؟")+'</b> · '+E(d.kind==="plan"?"مسودة خطة":"مسودة جلسة "+U.fmtDate(d.date))+' <small class="muted">'+E(U.fmtDT(d._delAt))+'</small></span><span class="row"><button class="btn sm" data-a="restoreDraft" data-id="'+E(d._key)+'">استرجاع</button><button class="btn sm ghost danger" data-a="purgeDraft" data-id="'+E(d._key)+'">حذف نهائي</button></span></div>').join(""):'<p class="muted">لا يوجد.</p>')+'</div>';
 };
 
@@ -579,10 +610,22 @@ const Act={
   },
   /* ---- سلة المحذوفات ---- */
   async restoreChild(el){await Repo.setDeleted("children",el.dataset.id,false,"child");await Repo.reload();UI.toast("✓ اتسترجع.");UI.keepScroll=true;UI.render()},
-  async purgeChild(el){const c=Repo.children.get(el.dataset.id);if(!c)return;const n=(Repo.stats.get(c.id)||{}).count||0;
+  async purgeChild(el){const c=Repo.children.get(el.dataset.id);if(!c)return;const n=(await DB.getAll("sessions","childId",IDBKeyRange.only(c.id))).length;
     if(!(await UI.typed("حذف نهائي","حذف «"+c.name+"» نهائياً مع "+n+" جلسة وكل إصدارات خطته. (التطبيق هيحاول يعمل لقطة أمان قبل الحذف)","حذف")))return;
     try{const r=await Repo.purgeChild(c.id);UI.toast("اتحذف نهائياً ("+r.sessions+" جلسة).");UI.keepScroll=true;UI.render()}catch(e){purgeError(e)}},
-  async restoreSession(el){await Repo.setDeleted("sessions",el.dataset.id,false,"session");await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
+  async holdDelete(el){await Act.changeDeleteHold(el,true)},
+  async resumeDelete(el){await Act.changeDeleteHold(el,false)},
+  async changeDeleteHold(el,hold){
+    try{
+      await Repo.holdDelete(el.dataset.id,hold);
+      UI.toast(hold?"اتحفظت محليًا. الحذف غير محسوم.":"تم الاستئناف. اضغط إرسال الآن وتحقق من الأصل.")
+    }catch(e){purgeError(e)}
+    UI.keepScroll=true;UI.render()
+  },
+  async restoreSession(el){
+    if(APP.channel==="release"&&(await DB.get("meta","sync"))?.v?.enabled&&
+       !await UI.confirm("استرجاع الجلسة هيرجعها للنشاط وقد يرسلها للشيت المربوط حاليًا. اتأكد من الوجهة قبل المتابعة.","استرجاع"))return;
+    await Repo.setDeleted("sessions",el.dataset.id,false,"session");await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
   async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;await Backup.snapshot("قبل حذف جلسة نهائياً");try{await Repo.purge("sessions",el.dataset.id,"session")}catch(e){purgeError(e);return}UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
   async restoreDraft(el){const r=await DB.get("drafts",el.dataset.id);if(!r)return;const orig=r.key.replace(/^trash:/,"").replace(/:\d+$/,"");const exists=await DB.get("drafts",orig);
     const key=exists?orig+"#"+Date.now().toString(36):orig;const rec=Object.assign({},r,{key,del:0,delAt:null});delete rec.del;delete rec.delAt;

@@ -320,11 +320,17 @@ function doPost(e) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return json_({ ok: false, error: "BUSY", retryAfter: 20, message: "الخادم مشغول — هيتعاد الإرسال تلقائياً." });
   try {
+    // Stable spreadsheet identity across redeploys. Never expose its raw ID.
+    var book = ss_(), destination = sha_(typeof book.getId === "function" ? book.getId() : book.getUrl());
+    if (body.requireDestination && body.requireDestination !== destination)
+      return json_({ ok: false, error: "DESTINATION" });
     var res = ingest_(body, p);
     safeLog_({ device: res.device, specialist: p.specialist, kind: body.kind === "ping" ? "ping" : "sessions", count: res.acks.length, result: res.summary, ms: Date.now() - t0 });
     var out = { ok: true, acks: res.acks, alerts: res.alerts, serverTime: new Date().toISOString(),
       pairing: { id: p.id, specialist: p.specialist, center: p.centerName }, sheet: ss_().getName(), app: { name: ARLS.name, version: ARLS.version },
       sync: { api: ARLS.syncApi } };
+    out.destination = destination;
+    if (typeof body.challenge === "string" && body.challenge.length <= 64) out.challenge = body.challenge;
     if (res.checks) out.checks = res.checks;
     return json_(out);
   } catch (err) {
@@ -402,6 +408,7 @@ function ingest_(body, p) {
     rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
   var changed = [], toAppend = [];
   incoming.forEach(function (s) {
+    if (s.del && duplicates[s.id]) { acks.push({ id: s.id, rev: s.rev, status: "rejected" }); return; }
     var i = idx[s.id];
     if (i === undefined) { var row = rowOf_(KS, s); toAppend.push(row); rows.push(row); idx[s.id] = rows.length - 1; changed.push({ s: s, isNew: true }); acks.push({ id: s.id, rev: s.rev, status: "inserted", match: true, stored: { rev: s.rev, upd: s.updatedAt, at: s.arrivedAt, mine: true } }); return; }
     var have = int_(rows[i][cRev - 1], 0);

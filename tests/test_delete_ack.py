@@ -72,7 +72,8 @@ if __name__ == "__main__":
             r=observe(browser,data,case,CONTRACT)
             # Batch 2 mandates immediate revalidation even after an earlier
             # acknowledgement. "unpaired" cannot pass until the original is linked.
-            block=case not in ("confirmed","offline-only","child-confirmed")
+            # Batch 3 requires fresh proof even when an empty history looks offline-only.
+            block=case not in ("confirmed","child-confirmed")
             ok=(r["kept"]==block and r["child"]==(case!="child-confirmed")
                 and r["error"]==("DELETE_NOT_CONFIRMED" if block else "")
                 and (case!="pending" or r["undo"])
