@@ -8,7 +8,7 @@
      ws  = مساحة العمل (جاهزة لتعدد المستخدمين/المراكز مستقبلاً — حالياً "local")
      p   = المحتوى: كائن عادي، أو نص مشفّر AES-256-GCM لو اتفعّلت كلمة السر
    ===================================================================================== */
-const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch3-p0-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
+const APP={name:"AR Session Tracker",version:"1.4.1-c3.1",build:"AR-ST-2026-v1.4.1-c3.1-r4-astra-batch4-dev",updated:"2026-12-19",dataSchema:1,channel:"release",
   sig:"Designed & Developed by Ahmed Rabie",ip:"Intellectual Property © Ahmed Rabie"};
 const WS="local";
 
@@ -195,6 +195,37 @@ const Staff={
 
 /* ------------------------------------------------------------------ المستودع: الأطفال، الخطط، الجلسات، المسودات، سجل التعديلات */
 const Repo={
+  // Only the App1 reference identifies an exercise. Old imports that lost
+  // that information must go to review, even when their labels match.
+  async legacyDigest(s){
+    const src=s?.source, original=src?.original;
+    const valid=x=>Number.isSafeInteger(x)||typeof x==="string"&&!!x.trim();
+    if(src?.type!=="ar-assessment-legacy"||s.nonce!=="legacy"||s.conflictOf||
+       !valid(src.childId)||!valid(original?.id)||!valid(s.childId)||
+       s.id!==ImportApply.legacyId(s.childId,original.id)||!s.date||
+       !Array.isArray(s.activities)||!Array.isArray(original.items)||
+       original.items.length!==s.activities.length)return null;
+    const {planRef,createdAt,updatedAt,_upd,_rev,_del,source,activities,...content}=s;
+    const items=[];
+    for(const [index,a] of activities.entries()){
+      const raw=original.items[index],ref=raw?.ref;
+      if(!a||!valid(ref?.id)||typeof ref.library!=="string"||!ref.library.trim()||
+         ![undefined,null,0,1,2].includes(raw.response))return null;
+      const {k,activityId,notes,assist,response,...rest}=a;
+      items.push({...rest,ref,notes:notes??"",assist:assist??null,response:response??null,
+        originalResponse:raw.response??null,originalNote:raw.note??""})
+    }
+    return U.sha256(U.canon({v:1,content,items,child:src.childId,center:src.center?.id??null,
+      session:original.id,stage:src.stage??null,saved:original.savedAt||null,
+      originalDate:original.date,originalAbsent:original.absent??false,originalNote:original.note??""}))
+  },
+  async sameLegacyRow(a,b){
+    if(!a||!b||a.rev!==1||b.rev!==1||a.del||b.del)return false;
+    const {p:x,createdAt:cx,upd:ux,...left}=a,{p:y,createdAt:cy,upd:uy,...right}=b;
+    if(U.canon(left)!==U.canon(right))return false;
+    const h=await this.legacyDigest(x);
+    return !!h&&h===await this.legacyDigest(y)
+  },
   children:new Map(), /* id -> payload (مفكوك) — للعرض والبحث */
   activePlan:new Map(), /* childId -> {rec, plan} */
   stats:new Map(), /* childId -> {count, last, month} — من فهارس الجلسات بدون فك تشفير */
@@ -242,12 +273,24 @@ const Repo={
       if(isNew)return cur?"EXISTS":true;if(!cur)return "MISSING";if(cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
     c._del=0;c._rev=c.rev;this.children.set(c.id,c);return c;
   },
-  async setDeleted(store,id,del,entity){
+  async setDeleted(store,id,del,entity,expectedLink){
     const route=store==="sessions"&&del&&APP.channel==="release"?(await DB.get("meta","sync"))?.v:null;
     const scope=route?.enabled?await Sync.scopeOf(route.url):null;
-    const now=U.now();let out=null;
+    const now=U.now();let out=null,blocked=false;
     await DB.tx([store,"audit","meta","sync"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||cur.del===(del?1:0))return;
+      if(store==="sessions"&&!del&&cur.deleteLost){blocked=true;return}
       const rec=Object.assign({},cur,{del:del?1:0,rev:cur.rev+1,upd:now,delAt:del?now:null});
+      const event=this.audit(entity,id,del?"delete":"restore",rec.rev,null,null);
+      if(store==="sessions"&&APP.channel==="release"&&!del){
+        const cfg=S.meta.get("sync");
+        cfg.onsuccess=()=>{
+          if(expectedLink!==undefined&&U.canon(cfg.result?.v||null)!==U.canon(expectedLink)){
+            S[store].transaction.abort()
+          }
+        };
+        event.scope=cur.deleteScope||"";
+        event.from=cur.deleteHold?"hold":"pending"
+      }
       if(store==="sessions"&&APP.channel==="release"&&del){
         const cfg=S.meta.get("sync");
         cfg.onsuccess=()=>{
@@ -261,30 +304,44 @@ const Repo={
             const origin=pin.result?.v;
             rec.awaitDeleteAck=true;
             rec.deleteScope=origin&&!origin.ambiguous&&typeof origin.u==="string"&&origin.sheet?origin.u:"";
+            event.scope=rec.deleteScope;
+            event.sheet=rec.deleteScope?origin.sheet:"";
+            S.audit.add(event);
             S[store].put(rec)
           }
         }
-      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;delete rec.deleteHold;S[store].put(rec)}
-      S.audit.add(this.audit(entity,id,del?"delete":"restore",rec.rev,null,null));out=rec}},"strict");
+      }else{delete rec.awaitDeleteAck;delete rec.deleteScope;delete rec.deleteHold;delete rec.deleteLost;S[store].put(rec);S.audit.add(event)}
+      out=rec}},"strict");
+    if(blocked)throw Error("DELETE_ARCHIVED");
     if(out){const back=await DB.get(store,id);if(!back||back.del!==out.del)throw new Error("VERIFY_FAILED")}
     Store.changes++;Bus.emit({type:"changed",stores:[store]});return !!out;
   },
-  async holdDelete(id,hold){
+  async holdDelete(id,hold,decision=null){
     const row=await DB.get("sessions",id);
     if(!row?.del||typeof hold!=="boolean")throw Error("NOT_IN_TRASH");
-    if(!!row.deleteHold===hold)return false;
+    // Archiving changes local policy only. Keep the same revision, payload and route.
+    const lost=decision==="lost",reopen=decision==="reopen";
+    if(decision!==null&&(!hold||(!lost&&!reopen)||!row.deleteHold||reopen!==!!row.deleteLost))
+      throw Error("INVALID_ARCHIVE_TRANSITION");
+    if(!decision&&row.deleteLost)throw Error("DELETE_ARCHIVED");
+    if(!decision&&!!row.deleteHold===hold)return false;
     const cfg=(await DB.get("meta","sync"))?.v;
-    const scope=cfg?.enabled?await Sync.scopeOf(cfg.url):null;
-    const audit=this.audit("session",id,hold?"delete-hold":"delete-resume",row.rev);
+    const scope=!hold&&cfg?.enabled?await Sync.scopeOf(cfg.url):null;
+    const audit=this.audit("session",id,lost?"delete-lost":reopen?"delete-reopen":hold?"delete-hold":"delete-resume",row.rev);
+    audit.device=Meta.get("device","");
+    const rec={...row,deleteHold:hold};
+    if(lost)rec.deleteLost=true;
+    if(reopen)delete rec.deleteLost;
     audit.scope=row.deleteScope||"";
-    await Store.commit({puts:[{store:"sessions",rec:{...row,deleteHold:hold}}],
+    await Store.commit({puts:[{store:"sessions",rec}],
       adds:[{store:"audit",rec:audit}],guard:{store:"sessions",id,
         check:r=>U.canon(r)===U.canon(row)||"DELETE_NOT_CONFIRMED",
         beforeWrite(S,write,abort){
-          if(hold)return write();
           const m=S.meta.get("sync"),pin=S.meta.get("route:"+id);
           pin.onsuccess=()=>{
             const v=pin.result?.v;
+            audit.sheet=v?.u===row.deleteScope&&!v.ambiguous?v.sheet||"":"";
+            if(hold)return write();
             if(!scope||scope!==row.deleteScope||v?.u!==scope||!v.sheet||v.ambiguous||
               U.canon(m.result?.v)!==U.canon(cfg))return abort("DELETE_NOT_CONFIRMED");
             write()
@@ -294,14 +351,15 @@ const Repo={
   },
   // Check the durable pairing, receipts and current trash records in the same
   // write transaction as the purge. Never trust a rendered badge or stale cache.
-  async purgeGate(ids,childId=null,plans=[],drafts=[],safety=null){
+  async purgeGate(ids,childId=null,plans=[],drafts=[],safety=null,events=[]){
     if(APP.channel!=="release")return {};
     const cfg=(await DB.get("meta","sync"))?.v;
     const url=cfg?.enabled?cfg.url:null;
     const scope=url?await Sync.scopeOf(url):null;
     const rows=await Promise.all(ids.map(id=>DB.get("sessions",id)));
     const deny=()=>{throw Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"})};
-    if(drafts.length||rows.some(r=>!r?.del||!scope||r.deleteHold||r.deleteScope!==scope||!r.awaitDeleteAck))deny();
+    const byId=new Map(events.map(a=>[a.entityId,a]));
+    if(drafts.length||rows.some(r=>!r?.del||!scope||r.deleteHold||r.deleteLost||r.deleteScope!==scope||!r.awaitDeleteAck))deny();
     const saved=new Map((safety?.p?.data?.sessions||[]).map(r=>[r.id,U.canon(r)]));
     if(rows.some(r=>saved.get(r.id)!==U.canon(r)))deny();
     const snapshots=new Map(rows.filter(Boolean).map(r=>[r.id,U.canon(r)]));
@@ -328,6 +386,10 @@ const Repo={
               if(!scope||!v||v.ambiguous||v.u!==scope||!v.sheet||proof?.sheet!==v.sheet||
                  !proof||a.div||a.q||a.rev!==r.rev||proof.rev!==r.rev||
                  proof.digest!==confirmed.get(r.id)||proof.upd!==r.upd||proof.u!==a.u||proof.u!==scope)return stop();
+              const event=byId.get(r.id);
+              if(!event||event.rev!==r.rev)return stop();
+              event.sheet=proof.sheet;
+              event.digest=proof.digest;
               if(!--remaining){if(performance.now()-started>=Sync.TIMEOUT)return stop();write()}
             }
           }
@@ -369,15 +431,17 @@ const Repo={
     if(drafts.length||U.canon(safety.p.data.plans.filter(r=>r.childId===id))!==U.canon(plans)||
        U.canon(safety.p.data.children.find(r=>r.id===id))!==U.canon(c))
       return this.recordPending("child",id,c.rev,Object.assign(Error("DELETE_NOT_CONFIRMED"),{code:"DELETE_NOT_CONFIRMED"}));
+    const events=sess.map(r=>this.purgeAudit(r,safety));
     try{await Store.commit({deletes:[{store:"children",key:id}].concat(plans.map(r=>({store:"plans",key:r.id})),sess.map(r=>({store:"sessions",key:r.id})),drafts.map(r=>({store:"drafts",key:r.key}))),
-      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")},...sess.map(r=>({store:"audit",rec:this.purgeAudit(r,safety)}))],
-      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts,safety)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
+      adds:[{store:"audit",rec:this.audit("child",id,"purge",c.rev,null,null,"حذف نهائي: "+plans.length+" خطة، "+sess.length+" جلسة")},...events.map(rec=>({store:"audit",rec}))],
+      guard:{store:"children",id,check:cur=>cur&&cur.del&&U.canon(cur)===U.canon(c)?true:"MISSING",...await this.purgeGate(sess.map(r=>r.id),id,plans,drafts,safety,events)},verify:false})}catch(e){return this.recordPending("child",id,c.rev,e)}
+    if(events.length&&APP.channel==="release")await Sync.monitorPurges(events).catch(()=>UI.toast("راجع حالة الحذف في السلة","warn"));
     this.children.delete(id);this.activePlan.delete(id);this.stats.delete(id);return {plans:plans.length,sessions:sess.length}
   },
   /* حذف نهائي — من سلة المحذوفات فقط، وبعد نسخة أمان */
   purgeAudit(row,safety){
     const event=this.audit("session",row.id,"purge",row.rev,row.p,null,"حذف محلي بعد الفحص");
-    return {...event,confirmed:APP.channel==="release",scope:row.deleteScope||"",snapshot:safety.id}
+    return {...event,upd:row.upd,confirmed:APP.channel==="release",scope:row.deleteScope||"",snapshot:safety.id}
   },
   async purge(store,id,entity){
     if(store==="children")return this.purgeChild(id);
@@ -385,11 +449,14 @@ const Repo={
       const row=await DB.get(store,id);
       if(!row?.del)throw new Error("NOT_IN_TRASH");
       const safety=await Backup.verifiedSnapshot("قبل حذف جلسة",await Backup.stateForRestore());
-      try{return await Store.commit({
+      const event=this.purgeAudit(row,safety);
+      try{await Store.commit({
         deletes:[{store,key:id}],
-        adds:[{store:"audit",rec:this.purgeAudit(row,safety)}],
+        adds:[{store:"audit",rec:event}],
         guard:{store,id,check:cur=>cur?.del&&cur.rev===row.rev&&cur.upd===row.upd?true:"MISSING",
-          ...await this.purgeGate([id],null,[],[],safety)}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
+          ...await this.purgeGate([id],null,[],[],safety,[event])}})}catch(e){return this.recordPending(entity,id,row.rev,e)}
+      if(APP.channel==="release")await Sync.monitorPurges([event]).catch(()=>UI.toast("راجع حالة الحذف في السلة","warn"));
+      return true
     }
     await DB.tx([store,"audit"],"readwrite",S=>{const g=S[store].get(id);g.onsuccess=()=>{const cur=g.result;if(!cur||!cur.del)return;S[store].delete(id);S.audit.add(this.audit(entity,id,"purge",cur.rev,null,null,"حذف نهائي من سلة المحذوفات"))}},"strict");
     Store.changes++;Bus.emit({type:"changed",stores:[store]});
@@ -435,7 +502,7 @@ const Repo={
   async session(id){const r=await DB.get("sessions",id);if(!r)return null;const s=await Codec.dec(r.p);if(s.conflictOf)return null;s._del=r.del;s._rev=r.rev;s._upd=r.upd;return s},
   /* حفظ جلسة: جديدة = سجل جديد دائماً (لا يُكتب فوق جلسة أخرى)، تعديل = يتحقق من rev (يكشف تعارض تبويبين).
      نفس النموذج لو اتحفظ مرتين (نفس nonce) = نجاح بدون تكرار. المسودة بتتمسح في نفس المعاملة. */
-  async saveSession(s,{isNew,expectRev=null,draftKey,note,forceRev}={}){
+  async saveSession(s,{isNew,expectRev=null,draftKey,note,forceRev,decision}={}){
     const now=U.now();s=Object.assign({},s);delete s._del;delete s._rev;delete s._upd;
     s.updatedAt=now;if(isNew){s.createdAt=s.createdAt||now;s.rev=1}else s.rev=Math.max((expectRev||0)+1,+forceRev||0);
     const p=await Codec.enc(s),rec={id:s.id,ws:WS,del:0,rev:s.rev,createdAt:s.createdAt,upd:now,childId:s.childId,date:s.date,nonce:s.nonce||"",p};
@@ -444,6 +511,9 @@ const Repo={
     try{
       await Store.commit({puts:[{store:"sessions",rec}],adds:[{store:"audit",rec:au}],deletes:draftKey?[{store:"drafts",key:draftKey}]:[],
         guard:{store:"sessions",id:s.id,beforeWrite(S,write){
+            if(decision&&APP.channel==="release"){
+              S.meta.put({key:"decision:"+s.id,v:{...decision,rev:rec.rev,upd:rec.upd}});
+            }
             if(!isNew||APP.channel!=="release")return write();
             const key="route:"+s.id,prior=S.meta.get(key);
             prior.onsuccess=()=>{
@@ -452,7 +522,7 @@ const Repo={
             }
           },check:cur=>{
           if(isNew){if(cur){if(cur.nonce&&cur.nonce===rec.nonce){already=true;return "ALREADY"}return "EXISTS"}return true}
-          if(!cur)return "MISSING";if(cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
+          if(!cur)return "MISSING";if(cur.del||cur.rev!==expectRev)return "REV";au.p.before=cur.p;return true}}});
     }catch(e){if(already){if(draftKey)await this.dropDraft(draftKey);return {ok:true,already:true}}throw e}
     const o=this.stats.get(s.childId)||{count:0,last:"",month:0};if(isNew){o.count++;if(s.date>o.last)o.last=s.date;if(U.ymOf(s.date)===U.today().slice(0,7))o.month++}this.stats.set(s.childId,o);
     return {ok:true,rev:s.rev};
@@ -607,7 +677,7 @@ Importers.register({id:"legacy",label:"سجلات جلسات قديمة (AR Lega
   async read(o,name,ask){const d=o.encrypted?await decryptEnvelope(o,ask,"ملف السجلات القديمة مشفّر بكلمة سر التطبيق الأول."):o;
     const src={type:"ar-assessment-legacy",file:name,center:d.source&&d.source.center||null};
     return {kind:"plans",format:"legacy",integrity:"none",source:src,items:UTP.arr(d.children).map(c=>({child:{id:c.childId,name:c.name},plan:null,
-      legacy:UTP.arr(c.sessions).map(s=>({id:s.id,date:s.d,stage:s.stage,absent:!!s.abs,note:s.note||"",savedAt:s.saved||"",items:UTP.arr(s.items).map(i=>({ref:{library:typeof i.e==="number"?"ar.sensory.exlib":"ar.sensory.custom",id:i.e},title:(Domains.byId["sensory-integration"].library.items.find(x=>x.id===i.e)||{}).title||("تمرين "+i.e),response:i.r,note:i.n||""}))}))}))}}});
+      legacy:UTP.arr(c.sessions).map(s=>({raw:s,id:s.id,date:s.d,stage:s.stage,absent:!!s.abs,note:s.note||"",savedAt:s.saved||"",items:UTP.arr(s.items).map(i=>({ref:{library:typeof i.e==="number"?"ar.sensory.exlib":"ar.sensory.custom",id:i.e},title:(Domains.byId["sensory-integration"].library.items.find(x=>x.id===i.e)||{}).title||("تمرين "+i.e),response:i.r,note:i.n||""}))}))}))}}});
 Importers.register({id:"backup",label:"نسخة احتياطية (.arbak)",test:o=>o&&(o.format==="ar.session-tracker.backup"||o.format==="ar.session-tracker.trial-backup"),async read(o,name){return {kind:"backup",name,data:o}}});
 /* CSV: سطر لكل عنصر: child_id,child_name,dob,sex,type,term,text,phase,tags,notes
    1.3.0 (ت-ب): الملف يا يتقري كله صح، يا يترفض كله برسالة واضحة قبل أي تغيير — مفيش قراءة جزئية.
@@ -718,13 +788,13 @@ const ImportApply={
     }
     return out},
   legacyId:(childId,id)=>"lg:"+childId+":"+id,
-  legacySession(childId,l,plan,src){
+  legacySession(childId,l,plan,src,sourceChild=childId){
     const D=Domains.byId["sensory-integration"],acts=plan&&plan.activities||[];
     return {id:this.legacyId(childId,l.id),nonce:"legacy",childId,planRef:plan?plan.id:null,date:String(l.date||"").slice(0,10),time:"",durationMin:null,
       attendance:l.absent?"absent":"present",goals:[],
-      activities:UTP.arr(l.items).map(i=>{const a=acts.find(x=>x.ref&&i.ref&&String(x.ref.id)===String(i.ref.id));return {k:U.uuid(),activityId:a?a.id:null,title:i.title||"",response:D.legacyResponse(i.response),assist:null,notes:i.note||""}}),
+      activities:UTP.arr(l.items).map(i=>{const a=acts.find(x=>x.ref&&i.ref&&x.ref.library===i.ref.library&&x.ref.id===i.ref.id);return {k:U.uuid(),activityId:a?a.id:null,title:i.title||"",response:D.legacyResponse(i.response),assist:null,notes:i.note||""}}),
       behaviorTags:[],behavior:"",notes:l.note||"",difficultyTags:[],difficulties:"",next:"",
-      source:{type:"ar-assessment-legacy",importedAt:U.now(),stage:l.stage||null,file:src&&src.file||""},createdAt:l.savedAt||U.now()};
+      source:{type:"ar-assessment-legacy",childId:sourceChild,center:src?.center||null,original:l,importedAt:U.now(),stage:l.stage??null,file:src&&src.file||""},createdAt:l.savedAt||U.now()};
   },
   async apply(rows,res){
     await Backup.snapshot("قبل الاستيراد");
@@ -773,12 +843,35 @@ const ImportApply={
       }
       if(r.withLegacy===true&&r.it.legacy.length){
         const ap=Repo.activePlan.get(childId),plan=ap?ap.plan:r.it.plan;
-        const existing=new Set((await DB.getAll("sessions","childId",IDBKeyRange.only(childId))).map(x=>x.id));
-        const todo=r.it.legacy.map(l=>this.legacySession(childId,l,plan,res.source)).filter(s=>!existing.has(s.id));
-        const puts=[],adds=[];
-        for(const s of todo){s.updatedAt=U.now();s.rev=1;const p=await Codec.enc(s);puts.push({store:"sessions",rec:{id:s.id,ws:WS,del:0,rev:1,createdAt:s.createdAt,upd:s.updatedAt,childId,date:s.date,nonce:"legacy",p}});
-          adds.push({store:"audit",rec:Repo.audit("session",s.id,"import",1,null,null,"جلسة سابقة من التطبيق الأول")})}
-        if(puts.length){await Store.commit({puts,adds});sum.legacy+=puts.length}
+        const existing=new Map(),adds=[];
+        let held;
+        const holdKey=x=>U.canon([x.id,x.source.childId,x.source.center,x.source.original]);
+        for(const l of r.it.legacy){
+          const s=this.legacySession(childId,l,plan,res.source,inc.id??null);
+          s.updatedAt=U.now();s.rev=1;
+          const rec={id:s.id,ws:WS,del:0,rev:1,createdAt:s.createdAt,upd:s.updatedAt,childId,date:s.date,nonce:"legacy",p:s};
+          const prior=existing.get(s.id)||await DB.get("sessions",s.id);
+          if(prior||!await Repo.legacyDigest(s)){
+            if(prior&&await Repo.sameLegacyRow({...prior,p:await Codec.dec(prior.p)},rec))continue;
+            if(!held)held=new Set((await Backup.quarantine())
+              .filter(q=>q.store==="sessions"&&q.record.p?.source?.original)
+              .map(q=>holdKey(q.record.p)));
+            const key=holdKey(s);
+            if(!held.has(key)){
+              held.add(key);
+              sum.refused.push(nm+" (جلسة سابقة مختلفة أو ناقصة الهوية محفوظة للمراجعة)");
+              const audit=Repo.audit("quarantine",s.id,"hold",1,null,await Codec.enc({store:"sessions",record:rec}));
+              audit.uid="hold-"+await U.sha256(U.canon(["sessions",rec]));
+              adds.push({store:"audit",rec:audit})
+            }
+            continue
+          }
+          const row={...rec,p:await Codec.enc(s)};
+          existing.set(s.id,row);
+          // add is insert-only: a concurrent import cannot overwrite a row.
+          adds.push({store:"sessions",rec:row},{store:"audit",rec:Repo.audit("session",s.id,"import",1,null,null,"جلسة سابقة من التطبيق الأول")})
+        }
+        if(adds.length){await Store.commit({adds});sum.legacy+=existing.size}
       }
     }
     await Repo.reload();return sum;
@@ -1047,7 +1140,9 @@ const Backup={
           if(replace)throw this.fail("AMBIGUOUS_PLAN","فيه خطتين نشطتين لنفس الطفل. راجع الملف.");
           ambiguous.add(r.childId);await hold(k,inc);continue
         }
-        const same=old&&U.canon(await plain(old))===U.canon(inc);
+        const previous=old&&await plain(old);
+        const same=old&&(U.canon(previous)===U.canon(inc)||
+          !replace&&k==="sessions"&&await Repo.sameLegacyRow(previous,inc));
         if(!replace&&(old&&!same||!old&&k!=="children"&&ambiguous.has(r.childId)||!old&&k==="sessions"&&(ack.has(r.id)||routes.has(r.id)))){
           if(k==="children")ambiguous.add(r.id);
           if(k==="plans")ambiguous.add(r.childId);

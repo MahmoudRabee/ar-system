@@ -29,7 +29,7 @@ CASES = {
     "retry": ("three offline verification failures, restore network", "purged", 0),
     "child": ("purge parent of pending session", "held", 1),
     "draft": ("purge parent with existing draft despite session delivery", "held", 0),
-    "late-edit": ("remote revision arrives after verify read", "recoverable", 1),
+    "late-edit": ("remote revision rejected after verify read", "purged", 0),
     "changed": ("change local content without revision bump", "held", 0),
     "late-response": ("unpair during verification round trip", "held", 0),
     "duplicate": ("send identical deletion twice after losing first reply", "purged", 0),
@@ -80,7 +80,9 @@ SCRIPT = """async ([code,mode,stage])=>{
        const row={...await S.payload(id),del:0,rev:3,notes:'synthetic remote edit'};
        const data=await S.body('sessions',[row]);
        data.device.id='other-device';
-       await window.mockPost(data);faults++
+       const rejected=await window.mockPost(data);
+       if(rejected.acks[0]?.status!=="conflict")throw Error("resurrection accepted");
+       faults++
      }
    }
    return reply

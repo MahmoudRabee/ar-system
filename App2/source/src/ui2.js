@@ -172,7 +172,7 @@ Views._impReview=(v,st)=>{const {res,rows}=st,src=res.source||{};
        else if(r.planState==="weaker"&&wc&&a!=="skip")h+='<div class="bn warn"><span>⚠️ الخطة في الملف فيها '+NA(wi.a)+' و'+NG(wi.g)+(wi.as?" وملخص تقييم":" ومن غير ملخص تقييم")+'، والحالية فيها '+NA(wc.a)+' و'+NG(wc.g)+(wc.as?" وملخص تقييم":"")+'. الافتراضي: الخطة الحالية تفضل زي ما هي، والجديدة تتحفظ كإصدار وارد غير مفعّل تراجعه من صفحة الطفل.</span></div>';
        else if(!wi.a&&a!=="skip")h+='<p class="muted small">⚠️ الخطة دي من غير أنشطة — نموذج الجلسة هيفتح من غير قائمة أنشطة لحد ما تضيفها.</p>';
      }else h+='<p class="muted">لا توجد خطة في الملف لهذا الطفل'+(t&&Repo.activePlan.get(t.id)?' — الخطة الحالية بتفضل زي ما هي.':'.')+'</p>';
-     if(r.it.legacy.length)h+='<label class="chk"><input type="checkbox" class="imp-leg" data-i="'+i+'"'+(r.withLegacy?" checked":"")+'> استيراد سجلات الجلسات السابقة: '+r.it.legacy.length+' جلسة ('+(a==="new"?r.it.legacy.length:r.legacyNew)+' جديدة، والمكرر بيتجاهل تلقائياً)</label>'
+     if(r.it.legacy.length)h+='<label class="chk"><input type="checkbox" class="imp-leg" data-i="'+i+'"'+(r.withLegacy?" checked":"")+'> استيراد سجلات الجلسات السابقة: '+r.it.legacy.length+' جلسة ('+(a==="new"?r.it.legacy.length:r.legacyNew)+' جديدة، والمكرر المطابق بيتخطّى، والمختلف أو غير المؤكد بيتحفظ منفصل للمراجعة)</label>'
        +'<p class="muted small imp-leg-note">مش متعلّمة افتراضيًا. لو علّمتها: الجلسات القديمة هتظهر في سجل الطفل <b>وهتدخل في حساب التقدم و«آخر 5» والتقرير الشهري</b>'+(syncOn?'، و<b>الجهاز ده مربوط بالمشرف دلوقتي فهتتبعت للشيت'+(syncNames?' باسم الطفل':' برقم الملف')+'</b>':'، ولو ربطت الجهاز بالمشرف بعدين <b>هتتبعت للشيت</b>')+'.</p>';
      h+='</div>'+(r.it.plan?'<details><summary>محتوى الخطة</summary><p><b>'+E(r.it.plan.title)+'</b> · '+E(Domains.of(r.it.plan).label)+' · '+r.it.plan.goals.length+' هدف · '+r.it.plan.activities.length+' نشاط'+(r.it.plan.version?' · إصدار المصدر '+E(r.it.plan.version):'')+'</p>'
        +(r.it.plan.goals.length?'<ol>'+r.it.plan.goals.slice(0,12).map(g=>'<li>'+E(g.text)+'</li>').join("")+'</ol>':'')+'</details>':'')+'</div>';
@@ -242,6 +242,7 @@ Views.trash=async(v)=>{
   for(const r of allDrafts){if(!r.del)continue;try{const d=await Codec.dec(r.p);d._key=r.key;d._delAt=r.delAt;drafts.push(d)}catch(e){}}
   const link=release&&(await DB.get("meta","sync"))?.v;
   const scope=link?.enabled&&link.url?await Sync.scopeOf(link.url):null;
+  const alerts=release?(await DB.getAll("meta")).filter(m=>m.key.startsWith("late:")&&m.v?.unresolved===true).map(m=>m.v):[];
   const origins=new Set();
   if(release)await Promise.all(records.filter(r=>r.del&&r.deleteScope).map(async r=>{
     const pin=(await DB.get("meta","route:"+r.id))?.v;
@@ -251,23 +252,26 @@ Views.trash=async(v)=>{
   const childRow=c=>{
     const sessions=records.filter(r=>r.childId===c.id);
     const hasDraft=allDrafts.some(d=>d.childId===c.id);
-    const blocked=release&&(hasDraft||sessions.some(r=>!r.del||r.deleteHold||!origins.has(r.id)||r.deleteScope!==scope));
+    const blocked=release&&(hasDraft||sessions.some(r=>!r.del||r.deleteHold||r.deleteLost||!origins.has(r.id)||r.deleteScope!==scope));
     return '<div class="snap"><span>'+UI.avatar(c,32)+' <b>'+E(c.name)+'</b> · '+sessions.length+' جلسة'
       +(blocked?'<br><small>الحذف معلّق. استرجع الطفل لمراجعة '+(hasDraft?'المسودات والجلسات':'الجلسات')+' من غير فقد السلة.</small>':'')
       +'</span><span class="row">'+button("restoreChild",c.id,"استرجاع")+button("purgeChild",c.id,"حذف نهائي",blocked,true)+'</span></div>'
   };
   const sessionRow=s=>{
     const r=rows.get(s.id),held=release&&r?.deleteHold,known=origins.has(s.id),paired=known&&r.deleteScope===scope;
-    const state=!known?"الأصل غير معروف. تعذّر التأكيد.":!paired?"الشيت الأصلي غير مربوط.":"بانتظار التحقق من الشيت الأصلي.";
+    const lost=release&&r?.deleteLost;
+    const state=lost?"أرشيف محلي · تم اعتبار الشيت مفقودًا نهائيًا. الحذف البعيد غير مؤكد. ارجع للتعليق قبل الاسترجاع أو الاستئناف.":!known?"الأصل غير معروف. تعذّر التأكيد.":!paired?"الشيت الأصلي غير مربوط.":"بانتظار التحقق من الشيت الأصلي.";
     return '<div class="snap"><span><b>'+E((Repo.children.get(s.childId)||{}).name||"؟")+'</b> · '+E(U.fmtDate(s.date))+(s.time?" "+E(s.time):"")+' <small class="muted">'+(s.activities||[]).length+' نشاط</small>'
       +(release?'<br><small role="status">'+(held?'محفوظة محليًا · الإرسال موقوف. ':'الحذف غير محسوم. ')+state+'</small>':'')
-      +'</span><span class="row">'+button("restoreSession",s.id,"استرجاع")
-      +(release?(held?button("resumeDelete",s.id,"استئناف مع الأصل",!paired):button("holdDelete",s.id,"حفظ محلي وإيقاف الإرسال")):"")
-      +button("purgeSession",s.id,release?"تحقق وحذف نهائي":"حذف نهائي",release&&(held||!paired),true)+'</span></div>'
+      +'</span><span class="row">'+button("restoreSession",s.id,"استرجاع",lost)
+      +(release?(lost?button("reopenDelete",s.id,"الرجوع للتعليق"):held?
+        button("resumeDelete",s.id,"استئناف مع الأصل",!paired)+button("lostDelete",s.id,"الأصل مفقود نهائيًا"):button("holdDelete",s.id,"حفظ محلي وإيقاف الإرسال")):"")
+      +button("purgeSession",s.id,release?"تحقق وحذف نهائي":"حذف نهائي",release&&(held||lost||!paired),true)+'</span></div>'
   };
   const confirmed=release?(await DB.getAll("audit")).filter(a=>a.entity==="session"&&a.action==="purge"&&a.confirmed===true).reverse().slice(0,10):[];
   v.innerHTML='<section class="hero"><div class="hero-t"><h1>🗑️ سلة المحذوفات</h1><p>تقدر تسترجع المحذوف هنا.'
     +(release?' لو الشيت اختفى، احفظ الجلسة محليًا وصدّر نسخة احتياطية. ده ما بيلغيش طلب خرج بالفعل ولا بيثبت حذف الصف. لو رجع الشيت، اربط بالأصل واستأنف واضغط «إرسال الآن» ثم تحقق قبل الحذف. استرجاع الجلسة بيرجّعها للنشاط وقد يرسلها للوجهة المربوطة.':'')+'</p></div></section>'
+    +(alerts.length?'<div class="card" role="alert"><h2>حذف غير محسوم بعد التحقق السابق</h2><p>قد تكون الجلسة نشطة في الشيت الأصلي. راجع الصف مع المشرف واحتفظ بالنسخة الاحتياطية قبل أي تعديل. لم تتم إعادة الإرسال أو الحذف تلقائيًا.</p>'+alerts.map(a=>'<p><bdi>'+E(a.id)+'</bdi> · '+E(U.fmtDT(a.at))+'</p>').join("")+'</div>':'')
     +'<div class="card"><h2>الأطفال ('+kids.length+')</h2>'+(kids.length?kids.map(childRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
     +'<div class="card"><h2>الجلسات ('+sess.length+')</h2>'+(sess.length?sess.map(sessionRow).join(""):'<p class="muted">لا يوجد.</p>')+'</div>'
     +(confirmed.length?'<div class="card"><h2>آخر عمليات حذف الجلسات المؤكدة وقت التنفيذ</h2>'+confirmed.map(a=>'<p><bdi>'+E(a.entityId)+'</bdi> · '+E(U.fmtDT(a.at))+'</p>').join("")+'</div>':'')
@@ -615,17 +619,29 @@ const Act={
     try{const r=await Repo.purgeChild(c.id);UI.toast("اتحذف نهائياً ("+r.sessions+" جلسة).");UI.keepScroll=true;UI.render()}catch(e){purgeError(e)}},
   async holdDelete(el){await Act.changeDeleteHold(el,true)},
   async resumeDelete(el){await Act.changeDeleteHold(el,false)},
-  async changeDeleteHold(el,hold){
+  async lostDelete(el){
+    if(await UI.confirm("اعتبار الشيت الأصلي مفقودًا نهائيًا؟ هنحتفظ بالجلسة على الجهاز ونوقف الإرسال والاسترجاع والحذف النهائي. ده لا يلغي طلب سابق ولا يحذف صف الشيت. صدّر نسخة احتياطية لحمايتها من فقد الجهاز. تقدر ترجع للتعليق لاحقًا.","أرشفة محلية"))
+      await Act.changeDeleteHold(el,true,"lost")
+  },
+  async reopenDelete(el){
+    if(await UI.confirm("الرجوع للتعليق هيسمح بالاسترجاع أو الاستئناف لاحقًا. الإرسال يفضل موقوف ومفيش تغيير للوجهة.","الرجوع للتعليق"))
+      await Act.changeDeleteHold(el,true,"reopen")
+  },
+  async changeDeleteHold(el,hold,decision=null){
     try{
-      await Repo.holdDelete(el.dataset.id,hold);
+      await Repo.holdDelete(el.dataset.id,hold,decision);
       UI.toast(hold?"اتحفظت محليًا. الحذف غير محسوم.":"تم الاستئناف. اضغط إرسال الآن وتحقق من الأصل.")
     }catch(e){purgeError(e)}
     UI.keepScroll=true;UI.render()
   },
   async restoreSession(el){
-    if(APP.channel==="release"&&(await DB.get("meta","sync"))?.v?.enabled&&
+    const link=APP.channel==="release"?(await DB.get("meta","sync"))?.v||null:undefined;
+    if(link?.enabled&&
        !await UI.confirm("استرجاع الجلسة هيرجعها للنشاط وقد يرسلها للشيت المربوط حاليًا. اتأكد من الوجهة قبل المتابعة.","استرجاع"))return;
-    await Repo.setDeleted("sessions",el.dataset.id,false,"session");await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
+    try{
+      if(!await Repo.setDeleted("sessions",el.dataset.id,false,"session",link))throw Error("STALE")
+    }catch(e){UI.toast("تعذر الاسترجاع. راجع حالة الأرشيف والوجهة ثم حاول مجددًا.","warn");UI.render();return}
+    await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
   async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;await Backup.snapshot("قبل حذف جلسة نهائياً");try{await Repo.purge("sessions",el.dataset.id,"session")}catch(e){purgeError(e);return}UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
   async restoreDraft(el){const r=await DB.get("drafts",el.dataset.id);if(!r)return;const orig=r.key.replace(/^trash:/,"").replace(/:\d+$/,"");const exists=await DB.get("drafts",orig);
     const key=exists?orig+"#"+Date.now().toString(36):orig;const rec=Object.assign({},r,{key,del:0,delAt:null});delete rec.del;delete rec.delAt;

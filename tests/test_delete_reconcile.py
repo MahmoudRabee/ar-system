@@ -53,7 +53,8 @@ SCENARIO = """async ([code,mode])=>{
    const payload={...await S.payload(id),rev:3,del:0,notes:'other device'};
    const body=await S.body('sessions',[payload]);
    body.device.id='device-B';
-   await mockPost(body)
+   const attempted=await mockPost(body);
+   if(attempted.acks[0]?.status!=="conflict")throw Error("late overwrite not rejected")
  }
  if(mode==='changed-content'){
    const row=await DB.get('sessions',id);
@@ -86,8 +87,8 @@ def main():
         browser=pw.chromium.launch(channel='chrome')
         for mode in ('lost','remote-edit','relink','different','stale-tab','changed-content','offline','concurrent','old-receipt','unlink-first'):
             r=observe(browser,app,mode,SCENARIO)
-            held=mode not in ('lost','relink')
-            active=int(mode in ('remote-edit','different','stale-tab','unlink-first'))
+            held=mode not in ('lost','relink','remote-edit')
+            active=int(mode in ('different','stale-tab','unlink-first'))
             ok=(r['after']==dict(rows=1,active=active) and r['kept']==held
                 and r['error']==('DELETE_NOT_CONFIRMED' if held else '')
                 and (mode!='lost' or (r['lost'] and r['mid']['active']==0))

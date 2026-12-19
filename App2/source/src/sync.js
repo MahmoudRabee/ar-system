@@ -61,14 +61,14 @@ const Sync={
   },
   // Durable first outbound route, independent of the disposable sync cache.
   // Keep the first scope; a second active destination makes deletion ambiguous.
-  async trackRoutes(sessions,u,sheet=null){
+  async trackRoutes(sessions,u,sheet=null,acks=[],target=null){
     if(!sessions.length)return;
     await DB.tx(["meta","sessions"],"readwrite",(S,t)=>{
       for(const p of sessions){
         const key="route:"+p.id,req=S.meta.get(key),read=S.sessions.get(p.id);
         read.onsuccess=()=>{
           const r=read.result,v=req.result?.v;
-          if(sheet===null&&(!r||r.deleteHold||!!r.del!==!!p.del||r.rev!==p.rev||r.upd!==p.updatedAt)){
+          if(sheet===null&&(!r||r.deleteHold||r.deleteLost||!!r.del!==!!p.del||r.rev!==p.rev||r.upd!==p.updatedAt)){
             t.abort();return
           }
           if(p.del){
@@ -79,8 +79,13 @@ const Sync={
           }else{
             // Only a locally created, never-routed session can establish a first origin.
             const next=v?.virgin===true?{u,sheet:""}:v?.u?{...v}:{ambiguous:true};
+            if(target&&next.sheet&&target!==next.sheet){t.abort();return}
+            if(target&&!next.sheet)next.sheet=target;
             if(next.u!==u||sheet&&next.sheet&&next.sheet!==sheet)next.ambiguous=true;
             if(sheet&&!next.ambiguous)next.sheet=sheet;
+            const a=acks.find(x=>x.id===p.id&&x.rev===p.rev);
+            if(sheet&&a?.version&&a.match===true&&["inserted","updated","same"].includes(a.status)&&
+               (!next.casRev||next.casRev<p.rev)){next.cas=a.version;next.casRev=p.rev}
             if(U.canon(next)!==U.canon(v||{}))S.meta.put({key,v:next})
           }
         }
@@ -98,9 +103,40 @@ const Sync={
     const nonce=body.challenge,start=performance.now();
     const reply=await this.transport.post(cfg.url,body,this.TIMEOUT);
     await this.currentPair(cfg);
-    if(!reply?.ok||reply.challenge!==nonce||reply.destination!==sheet||
+    if(!reply?.ok||reply.cas!==1||reply.challenge!==nonce||reply.destination!==sheet||
        performance.now()-start>=this.TIMEOUT)throw Error("unverified");
     return reply
+  },
+  async capability(cfg){
+    const body=await this.body("ping",[]);
+    const nonce=body.challenge=crypto.randomUUID();
+    await this.currentPair(cfg);
+    const j=await this.transport.post(cfg.url,body,this.TIMEOUT);
+    await this.currentPair(cfg);
+    return j?.ok&&j.cas===1&&j.challenge===nonce&&/^[a-f0-9]{64}$/.test(j.destination)?j.destination:null
+  },
+  // A purge confirms an observation, not immunity from manual changes in Sheets.
+  async monitorPurges(events){
+    const cfg=this.cfg(),scope=this.scope;
+    const rows=events||(await DB.getAll("audit")).filter(a=>a.confirmed&&a.action==="purge"&&a.entity==="session"&&a.scope===scope);
+    if(!rows.length)return;
+    for(let i=0;i<rows.length;i+=this.VERIFY){
+      const part=rows.slice(i,i+this.VERIFY);
+      let reply;
+      try{if(part.some(a=>a.scope!==scope))throw Error("scope");reply=await this.readDestination(cfg,part.map(a=>({id:a.entityId,rev:a.rev,upd:a.upd})),part[0].sheet)}
+      catch(_){reply=null}
+      for(const a of part){
+        const seen=reply?.checks?.filter(c=>c.id===a.entityId)||[],c=seen[0];
+        const valid=seen.length===1&&a.digest&&a.sheet===reply.destination&&c.have===a.rev&&c.stored?.deleted&&c.stored.version&&c.stored.deleteDigest===a.digest;
+        const key="late:"+a.entityId;
+        const previous=(await DB.get("meta",key))?.v;
+        if(valid&&previous?.unresolved&&!previous.mismatch)await Meta.set(key,{...previous,unresolved:false});
+        if(!valid&&(!previous?.unresolved||reply&&!previous.mismatch)){
+          await Meta.set(key,{id:a.entityId,at:U.now(),unresolved:true,mismatch:!!reply});
+          UI.toast("في حذف سابق محتاج مراجعة. افتح السلة وافحص الشيت قبل أي تعديل.","warn",10000)
+        }
+      }
+    }
   },
   async deleteHash(r){
     return U.sha256(U.canon({id:r.id,rev:r.rev,upd:r.upd,del:1,childId:r.childId,p:await Codec.dec(r.p)}))
@@ -115,7 +151,7 @@ const Sync={
     let sheet;
     for(const r of rows){
       const v=(await DB.get("meta","route:"+r.id))?.v;
-      if(!r.del||r.deleteHold||r.deleteScope!==scope||!this.validRoute(v,scope)||sheet&&sheet!==v.sheet)throw Error("destination");
+      if(!r.del||r.deleteHold||r.deleteLost||r.deleteScope!==scope||!this.validRoute(v,scope)||sheet&&sheet!==v.sheet)throw Error("destination");
       sheet=v.sheet;
       expected.set(r.id,await this.deleteHash(r))
     }
@@ -175,7 +211,7 @@ const Sync={
     /* (C3) جلسة اتعلّمت «محتاج تأكيد» وقت ما الشيت ما كانش بيحكم: بتتبعت تاني مرة واحدة أول ما الشيت يبقى بيحكم (api ≥ 2) */
     const api=+(this.st().api||1);
     let np=0;revs.forEach((rev,id)=>{const s=this.stateOf(id,rev);if(s==="rejected"||s==="unconfirmed")iss[s]++;if(s==="pending")np++;
-      const q=s==="unconfirmed"?((this.acks.get(id)||{}).q||{}):null,reck=!!q&&q.st==="unverified"&&q.why!=="missing"&&api>=2&&(+q.api||1)<2;
+      const q=s==="unconfirmed"?((this.acks.get(id)||{}).q||{}):null,reck=!!q&&q.st==="unverified"&&q.why!=="missing"&&q.why!=="unsupported"&&api>=2&&(+q.api||1)<2;
       if(s==="pending"||reck||(all&&(s==="rejected"||s==="unconfirmed")))out.push(id)});
     this.issues=iss;this.pendingN=np;
     /* تنظيف إيصالات جلسات اتحذفت نهائياً من الجهاز */
@@ -213,25 +249,29 @@ const Sync={
      بيتبعت دايماً (الشيت القديم بيتجاهله) — علشان أول ping بعد تحديث الشيت يفحص على طول من غير ما يستنى الدورة اللي بعدها. */
   async verifyList(){
     const c=[...this.acks.values()].filter(a=>a&&a.u===this.scope&&a.rev!=null&&!(a.q&&a.q.u===this.scope&&a.q.rev>=a.rev)&&!(a.t&&a.t.rev>a.rev)).sort((x,y)=>String(x.vt||"").localeCompare(String(y.vt||""))).slice(0,this.VERIFY*2);
-    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||r.deleteHold||r.del&&r.deleteScope!==this.scope||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
-      if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||""})}
+    const out=[];for(const a of c){if(out.length>=this.VERIFY)break;const r=await DB.get("sessions",a.id);if(!r||r.deleteHold||r.deleteLost||r.del&&r.deleteScope!==this.scope||await Repo.isQuarantined(r))continue;const s=this.stateOf(a.id,r.rev);
+      if(s==="delivered"||s==="diverged")out.push({id:a.id,rev:r.rev,upd:r.upd||"",version:a.version||"unverified"})}
     return out.length?out:null},
   async applyChecks(checks,list,api){if(!Array.isArray(checks)||!list)return 0;const want=new Map(list.map(v=>[v.id,v])),u=this.scope,now=U.now(),out=[];
     for(const c of checks){const v=c&&want.get(String(c.id));if(!v)continue;const o=Object.assign({},this.acks.get(v.id)||{id:v.id});o.vt=now;
+      if(o.rev!==v.rev||o.u!==u||o.version&&o.version!==v.version)continue;
       const have=+c.have||0,sv=this.svOf(c.stored);
+      o.remote=c.stored?.version||"";o.remoteDeleted=!!c.stored?.deleted;
       if(have!==v.rev||c.match===false)delete o.deleteAck;
-      if(!have||have<v.rev){["rev","st","h","pu","div","srv","sv","how"].forEach(k=>delete o[k]);o.q={rev:v.rev,st:"unverified",why:have?"behind":"missing",u,at:now,api}}
+      if(!have||have<v.rev&&!o.div){["rev","st","h","pu","div","srv","sv","how"].forEach(k=>delete o[k]);o.q={rev:v.rev,st:"unverified",why:have?"behind":"missing",u,at:now,api}}
       else if(have>v.rev){Object.assign(o,{st:"older",div:1,srv:have,sv:Object.assign({why:"newer"},sv||{})});delete o.how}
       else if(c.match===false){Object.assign(o,{st:"same",div:1,srv:have,sv:Object.assign({why:"other"},sv||{})});delete o.how}
-      else if(c.match===true){delete o.div;delete o.srv;delete o.sv}
+      else if(c.match===true&&o.version&&o.version===c.stored?.version){delete o.div;delete o.srv;delete o.sv}
       out.push(o)}
     await this.record(out);return out.length},
   svOf(x){return x&&typeof x==="object"?{rev:+x.rev||0,upd:String(x.upd||"").slice(0,40),at:String(x.at||"").slice(0,40),mine:x.mine===true?true:x.mine===false?false:null}:null},
   diverged(){return [...this.acks.values()].map(a=>this.norm(a)).filter(a=>a&&a.div&&a.u===this.scope)},
   /* «ابعت نسختي كأحدث»: مراجعة جديدة أعلى من اللي على الشيت، بموافقة الأخصائي، وبتتسجل */
-  async force(id){const cur=await Repo.session(id),a=this.acks.get(id);if(!cur||!a)return;
-    await Repo.saveSession(Object.assign({},cur),{expectRev:cur._rev,forceRev:Math.max(cur._rev,+a.srv||0)+1,note:"إرسال نسخة الجهاز ده كأحدث بعد اختلاف مع الشيت (بموافقة الأخصائي)"});
-    this.kick(200)},
+  async force(id,observed){const cur=await Repo.session(id),a=this.acks.get(id);
+    if(!cur||cur._del||!a?.remote||a.remoteDeleted||a.remote!==observed||!a.div||a.rev!==cur._rev||a.u!==this.scope)return false;
+
+    await Repo.saveSession(Object.assign({},cur),{expectRev:cur._rev,forceRev:Math.max(cur._rev,+a.srv||0)+1,decision:{base:observed,u:this.scope},note:"إرسال نسخة الجهاز ده كأحدث بعد اختلاف مع الشيت (بموافقة الأخصائي)"});
+    this.kick(200);return true},
 
   /* ---------------- تجهيز الجلسة للإرسال ---------------- */
   code(id){id=String(id||"");const m=id.match(/^ar:([^:]+):(.+)$/);
@@ -300,13 +340,14 @@ const Sync={
         }
         const ps=[];for(const id of todo.slice(0,this.BATCH)){try{
           const row=await DB.get("sessions",id);
-          if(row?.deleteHold||row?.del&&(row.deleteScope!==this.scope||
+          if(row?.deleteHold||row?.deleteLost||row?.del&&(row.deleteScope!==this.scope||
             !this.validRoute((await DB.get("meta","route:"+id))?.v,this.scope))){blockedRoute=true;skip.add(id);continue}
           const p=await this.payload(id);if(p)ps.push(p);else this.bad.add(id)}catch(e){this.bad.add(id);console.warn("sync payload",id,e)}}
         if(!ps.length)continue;
         await this.send("sessions",ps);
         ps.forEach(p=>{if(!this.acked(p.id,p.rev))skip.add(p.id)});
       }
+      await this.monitorPurges();
       this.pending=(await this.dirty()).length;this.ixRun=null;
     };
     try{if(navigator.locks&&navigator.locks.request)await navigator.locks.request("ar-session-sync",{ifAvailable:true},async l=>{if(!l){this.again=true;return}await job()});else await job()}
@@ -326,7 +367,21 @@ const Sync={
     this.setSt({lastTryAt:U.now()});
     /* (1.4.1) قبل الإرسال: بصمة كل جلسة زي ما هي متخزنة، وهل الجهاز بعت نفس النسخة دي قبل كده (علشان لو الرد ضاع) */
     const pre=new Map(),oldT=new Map();
+    const target=sessions.length?await this.capability(cfg):null;
+    if(sessions.length&&!target){
+      await this.record(sessions.map(p=>({id:p.id,q:{rev:p.rev,st:/^[\w:~.\-@]{3,160}$/.test(p.id)?"unverified":"rejected",why:"unsupported",u:requestScope,api:1}})));
+      return
+    }
     if(sessions.length){const recs=[];for(const p of sessions){const r=await DB.get("sessions",p.id),h=r?await U.sha256(U.canon(r.p)):"",o=Object.assign({},this.acks.get(p.id)||{id:p.id});
+        if(!r||r.rev!==p.rev||r.upd!==p.updatedAt||!!r.del!==!!p.del)throw Error("stale local row");
+        const pin=(await DB.get("meta","route:"+p.id))?.v;
+        if(pin?.u&&pin.u!==requestScope||pin?.sheet&&pin.sheet!==target)throw Error("وجهة مختلفة. راجع الربط الأصلي.");
+        const value=await Codec.dec(r.p);
+        p.sourceKey=await U.sha256(U.canon(value));
+        if(p.legacy&&Repo.legacyDigest)p.legacyKey=await Repo.legacyDigest(value);
+        const choice=(await DB.get("meta","decision:"+p.id))?.v;
+        p.base=choice&&choice.rev===r.rev&&choice.upd===r.upd&&choice.u===requestScope&&!r.del?choice.base:
+          o.u===requestScope&&o.version?o.version:pin?.cas||"";
         if(p.del){
           const route=(await DB.get("meta","route:"+p.id))?.v;
           if(!r?.del||r.deleteHold||r.rev!==p.rev||r.upd!==p.updatedAt||r.deleteScope!==requestScope||!this.validRoute(route,requestScope))
@@ -343,15 +398,15 @@ const Sync={
         await this.readDestination(cfg,[],destination)
       }
       const body=await this.body(kind,sessions,verify);
-      if(destination)body.requireDestination=destination;
-      await this.trackRoutes(sessions,requestScope);
+      if(target){body.requireDestination=target;body.challenge=crypto.randomUUID()}
+      await this.trackRoutes(sessions,requestScope,null,[],target);
       await this.currentPair(cfg);
       if(body.token!==cfg.token)throw Error("الربط اتغير");
       j=await this.transport.post(cfg.url,body,this.TIMEOUT);
       await this.currentPair(cfg);
-      if(destination&&j.destination!==destination)throw Error("destination");
+      if(target&&(j.cas!==1||j.destination!==target||j.challenge!==body.challenge))throw Error("destination");
       if(j.ok&&typeof j.destination==="string"&&/^[a-f0-9]{64}$/.test(j.destination))
-        await this.trackRoutes(sessions,requestScope,j.destination)
+        await this.trackRoutes(sessions,requestScope,j.destination,j.acks||[])
     }
     catch(e){/* الطلب ما وصلش للشيت أكيد (الجهاز أوفلاين، أو الشيت رفض الطلب كله قبل ما يسجل) = مش «محاولة سابقة يمكن تكون وصلت».
                 غير كده (انقطاع بعد الإرسال أو تأخير) الطلب ممكن يكون اتسجل، فبنفتكره علشان رد «نفس رقم المراجعة» بعدين ما يتحسبش تعارض */
@@ -364,11 +419,17 @@ const Sync={
     for(const p of sessions){const a=got.get(String(p.id)),rev=p.rev,pp0=pre.get(p.id)||{},o=Object.assign({},this.acks.get(p.id)||{id:p.id});
       /* (C3 مراجعة) «الرد ضاع» بس لو المحاولة السابقة للنسخة دي ما اتسجلهاش أي نتيجة (مش إعادة إرسال لرابط جديد بعد ما وصلت) */
       const pp=Object.assign({},pp0,{tried:!!pp0.tried&&!(o.rev!=null&&o.rev>=rev)});
+      if(a&&["updated","inserted","same"].includes(a.status)&&a.match===true&&
+         (a.rev!==rev||!/^[a-f0-9]{64}$/.test(a.version||"")))throw Error("incomplete receipt");
+      if(a?.status==="conflict"){
+        Object.assign(o,{rev,u,at:now,st:"same",div:1,srv:a.serverRev||0,sv:{why:"other"}});
+        delete o.q;delete o.deleteAck;
+      }
       const acceptedDelete=!!(p.del&&a&&a.rev===rev&&requestScope===u&&pp.upd===p.updatedAt&&
         (a.status==="inserted"||a.status==="updated"||
            (a.status==="same"&&a.match===true&&a.stored?.deleted===true&&a.stored.rev===rev&&
              !!p.deleteDigest&&a.stored.deleteDigest===p.deleteDigest))&&a.match!==false);
-      if(p.del&&a&&!acceptedDelete&&
+      if(a?.status==="conflict"){ /* retained both sides */ }else if(p.del&&a&&!acceptedDelete&&
           (a.status==="inserted"||a.status==="updated"||(a.status==="same"&&a.match!==false))){
         // The current server cannot prove a tombstone from a same-second timestamp.
         o.q={rev,st:"unverified",why:"deletion",u,at:now,api}
@@ -387,6 +448,8 @@ const Sync={
         else o.q={rev,st:"unknown",raw:String(st==null?"(فاضي)":st).slice(0,40),u,at:now}}
       // Only a write receipt for this exact tombstone proves acceptance.
       // "same" on the existing server compares timestamps rounded to seconds.
+      if(a?.stored){o.remote=a.stored.version||"";o.remoteDeleted=!!a.stored.deleted}
+      if(a?.version&&a.match===true&&!o.div&&!o.q)o.version=a.version;
       if(acceptedDelete){
         o.deleteAck={u,rev,upd:pp.upd,digest:p.deleteDigest,sheet:p.deleteSheet}
       }else if(!p.del||o.div||o.q)delete o.deleteAck;
@@ -426,8 +489,9 @@ const Sync={
   noteSaved(id,rev){this.lastSaved={id,rev};this.revs.set(id,rev);this.emit()},
   soon(){clearTimeout(this._soonT);this._soonT=setTimeout(()=>this.refresh(),250)},
   async refresh(){try{if(!this.running)await this.loadAcks();await this.loadRevs()}catch(e){}this.emit();this.notify()},
+  lateCount(){return Object.keys(Meta.cache).filter(k=>k.startsWith("late:")&&Meta.cache[k]?.unresolved).length},
   state(){if(!this.on())return {k:"off"};if(Sec.locked)return {k:"lock"};if(!this.revsLoaded)return {k:"load"};
-    const st=this.st(),c=this.tally(),iss=c.diverged+c.unconfirmed+c.rejected,o={c,iss,n:c.pending,at:st.lastOkAt,msg:st.lastError||"",err:st.errKind||""};
+    const st=this.st(),c=this.tally(),iss=c.diverged+c.unconfirmed+c.rejected+this.lateCount(),o={c,iss,n:c.pending,at:st.lastOkAt,msg:st.lastError||"",err:st.errKind||""};
     if(st.errKind==="auth")return Object.assign(o,{k:"auth"});
     if(iss)return Object.assign(o,{k:"issues"});                       /* أي مشكلة معروفة بتبان، مهما كان فيه جلسات بتتبعت أو خطأ اتصال */
     if(c.pending)return Object.assign(o,{k:st.errKind?"wait":"busy"});
@@ -449,9 +513,9 @@ const Sync={
     if(wait>0&&Number.isFinite(wait))this.ageTimer=setTimeout(()=>this.emit(),wait+10);
     return wait<=0
   },
-  healthy(){if(!this.on()||!this.revsLoaded||this.st().errKind||this.pendingExpired())return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
+  healthy(){if(this.lateCount()||!this.on()||!this.revsLoaded||this.st().errKind||this.pendingExpired())return false; /* (C3.1 r3) قبل ما الإيصالات تتحمّل مفيش «سليم» */const c=this.tally();return !(c.diverged+c.unconfirmed+c.rejected)},
   cnt(n){return n+" "+(n===1?"جلسة":"جلسات")},
-  issueText(c){const p=[];if(c.diverged)p.push("عليها نسخة تانية في الشيت: "+c.diverged);if(c.unconfirmed)p.push("الشيت ما أكدش استلامها: "+c.unconfirmed);
+  issueText(c){const p=[];if(this.lateCount())p.push("حذف سابق محتاج مراجعة في السلة: "+this.lateCount());if(c.diverged)p.push("عليها نسخة تانية في الشيت: "+c.diverged);if(c.unconfirmed)p.push("الشيت ما أكدش استلامها: "+c.unconfirmed);
     if(c.rejected)p.push("الشيت رفضها: "+c.rejected);return p.join(" · ")},
   /* نص واحد للسطر والإعدادات والرسايل (html = للشاشة، من غير html = للرسالة) */
   summary(s,html){const c=s.c||{},T=x=>html?E(x):x,at=s.at&&html?' <small class="muted">· آخر اتصال بالشيت '+E(this.fmtT(s.at))+'</small>':"";
@@ -461,6 +525,7 @@ const Sync={
     if(s.k==="wait")return "⏳ "+this.cnt(s.n)+" محفوظة على الجهاز وهتتبعت تلقائياً أول ما النت يرجع. ("+T(s.msg)+")";
     if(s.k==="err")return "⚠️ آخر محاولة اتصال فشلت: "+T(s.msg)+". الجلسات محفوظة على الجهاز.";
     if(s.k==="auth")return "⛔ الإرسال للمشرف متوقف: "+T(s.msg)+" الجلسات محفوظة على الجهاز."+(s.iss?" "+this.issueText(c)+".":"")+(c.pending?" لسه هتتبعت: "+c.pending+".":"");
+    if(s.k==="issues"&&this.lateCount())return "⚠️ "+this.issueText(c)+". راجع الشيت ولقطة الأمان قبل أي تعديل.";
     if(s.k==="issues")return "⚠️ "+this.cnt(s.iss)+" محتاجة مراجعة — "+this.issueText(c)+"."+tail+" كل الجلسات محفوظة على الجهاز.";
     return ""},
   issueList(c,max){const all=[];["diverged","unconfirmed","rejected"].forEach(k=>(c.ids[k]||[]).forEach(id=>all.push([id,k])));
@@ -571,7 +636,7 @@ Object.assign(Act,{
     const msg=(newer?"الشيت عنده نسخة تانية أحدث من الجلسة دي":"الشيت عنده نسخة تانية من الجلسة دي")+(sv.mine===false?" جت من جهاز تاني":sv.mine===true?" جت من الجهاز ده قبل كده":"")
       +". إرسال نسختك كأحدث هيخلي المشرف يشوف نسختك بدل التانية (والتانية بتفضل في سجل الشيت كنسخة قديمة). نكمّل؟";
     if(!(await UI.confirm(msg,"ابعت نسختي","رجوع")))return;
-    await Sync.force(id);UI.toast("⏳ نسختك هتتبعت كأحدث.");UI.render()},
+    if(!await Sync.force(id,a.remote)){UI.toast("تعذر تأكيد النسخة. صدّر نسخة احتياطية وراجع اختلاف الشيت.","warn");return}UI.toast("⏳ نسختك هتتبعت كأحدث.");UI.render()},
   syncPair(){const t=(UI.$("#syncCode")||{}).value||"";try{const i=Sync.decode(t);UI.go("#/pair/"+i.code)}catch(e){UI.toast(e.message,"bad",6000)}},
   async syncNow(el){if(el)el.disabled=true;try{await Sync.now()}finally{if(el&&el.isConnected)el.disabled=false}},
   async syncUnpair(){if(!(await UI.confirm("إلغاء الربط مع المشرف؟ الإرسال هيقف، والجلسات على الجهاز ما بتتأثرش.","إلغاء الربط","رجوع")))return;await Sync.unpair();UI.toast("اتلغى الربط.");UI.keepScroll=true;UI.render()}

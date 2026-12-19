@@ -39,7 +39,8 @@ COLS[SH.SESS] = [
   ["acts", "الأنشطة والاستجابة", "s", 320], ["behavior", "السلوك", "s", 180], ["difficulties", "الصعوبات", "s", 180], ["next", "المطلوب للجلسة القادمة", "s", 180],
   ["source", "المصدر", "s", 80], ["updatedAt", "آخر تعديل (الجهاز)", "s", 130], ["arrivedAt", "وصلت في", "s", 130], ["device", "الجهاز", "s", 95],
   ["appVersion", "إصدار التطبيق", "s", 70], ["childId", "معرف الطفل", "s", 200], ["perWeek", "جلسات أسبوعياً (الخطة)", "n", 80], ["domain", "التخصص", "s", 90],
-  ["deleteDigest", "بصمة طلب الحذف", "s", 130], ["deleteSeal", "بصمة الصف المحذوف", "s", 130]
+  ["deleteDigest", "بصمة طلب الحذف", "s", 130], ["deleteSeal", "بصمة الصف المحذوف", "s", 130],
+  ["contentKey","بصمة المحتوى","s",120], ["version","شاهد المراجعة","s",120]
 ];
 COLS[SH.ACT] = [
   ["sid", "معرف الجلسة", "s", 120], ["rev", "الإصدار", "n", 55], ["current", "حالي", "s", 45], ["center", "المركز", "s", 100], ["specialist", "الأخصائي", "s", 110],
@@ -329,7 +330,7 @@ function doPost(e) {
     var out = { ok: true, acks: res.acks, alerts: res.alerts, serverTime: new Date().toISOString(),
       pairing: { id: p.id, specialist: p.specialist, center: p.centerName }, sheet: ss_().getName(), app: { name: ARLS.name, version: ARLS.version },
       sync: { api: ARLS.syncApi } };
-    out.destination = destination;
+    out.destination = destination; out.cas = 1;
     if (typeof body.challenge === "string" && body.challenge.length <= 64) out.challenge = body.challenge;
     if (res.checks) out.checks = res.checks;
     return json_(out);
@@ -375,27 +376,50 @@ function normSession_(s, p, dev) {
 // integrity metadata, not authentication. Never infer deletion from timestamps.
 function deletionSeal_(o) {
   return sha_(JSON.stringify(COLS[SH.SESS].filter(function (d) {
-    return d[0] !== "deleteSeal";
+    return d[0] !== "deleteSeal" && d[0] !== "version";
   }).map(function (d) {
     var v = o[d[0]];
     return v == null ? "" : String(v);
   })));
 }
+// CAS version binds both the session row and its live activity rows.
+COLS["تاريخ المراجعات"] = COLS[SH.SESS];
+function activityKeys_() {
+  var k=keyMap_(SH.ACT), map=Object.create(null);
+  readAll_(k).forEach(function(row){
+    var o=obj_(k,row);
+    if(o.current!=="نعم")return;
+    (map[o.sid]||(map[o.sid]=[])).push(COLS[SH.ACT].map(function(d){return String(o[d[0]]==null?"":o[d[0]]);}));
+  });
+  return map;
+}
+function versionOf_(o,acts){
+  return sha_(JSON.stringify([deletionSeal_(o),o.deleteSeal||"",acts[o.id]||[]]));
+}
+function contentKey_(s,raw){
+  var legacy=s.legacy && !s.del && /^[a-f0-9]{64}$/.test(raw.legacyKey||"");
+  if(legacy)return sha_(JSON.stringify(["legacy",s.id,s.childId,raw.legacyKey]));
+  return sha_(JSON.stringify([s.id,s.childId,s.del,s.date,s.time,s.duration,s.attendance,s.activities,
+    s.notes,s.flag,s.behavior,s.difficulties,s.next,s.deleteDigest,s.legacy,raw.sourceKey||"",raw.updatedAt||""]));
+}
 function ingest_(body, p) {
   var dev = body.device || {}, devId = str_(dev.id, 40) || "?", S = settings_(), now = fmt_(), today = today_();
   var list = Array.isArray(body.sessions) ? body.sessions.slice(0, 50) : [];
-  var acks = [], seen = {}, incoming = [];
+  var acks = [], seen = Object.create(null), incoming = [], repeated=Object.create(null);
   list.forEach(function (raw) {
     var s = normSession_(raw, p, devId);
     if (!s) { if (raw && raw.id) acks.push({ id: str_(raw.id, 160), rev: int_(raw.rev, 1, 1), status: "rejected" }); return; }
     s.appVersion = str_(body.app && body.app.version, 20) || s.appVersion;
     s.deleteDigest = s.del && /^[a-f0-9]{64}$/.test(raw.deleteDigest) ? String(raw.deleteDigest) : "";
+    s.base=raw.base; s.version="";
+    s.contentKey=contentKey_(s,raw);
+    if(seen[s.id])repeated[s.id]=true;
     s.deleteSeal = s.deleteDigest ? deletionSeal_(s) : "";
     if (seen[s.id] && seen[s.id].rev >= s.rev) return; seen[s.id] = s;
   });
   Object.keys(seen).forEach(function (k) { incoming.push(seen[k]); });
 
-  var KS = keyMap_(SH.SESS), rows = readAll_(KS), idx = {}, cId = KS.km.id, cRev = KS.km.rev;
+  var KS = keyMap_(SH.SESS), rows = readAll_(KS), idx = Object.create(null), cId = KS.km.id, cRev = KS.km.rev;
   var duplicates = Object.create(null);
   rows.forEach(function (r, i) {
     var id = String(r[cId - 1]);
@@ -403,18 +427,35 @@ function ingest_(body, p) {
     idx[id] = i;
   });
   /* (C3) النسخة المحفوظة: رقمها وبصمة وقتها (obj_ بيحوّل أي قيمة تاريخ لنفس شكل النص) */
-  var stored_ = function (i) { var o = obj_(KS, rows[i]); return { deleted: o.status === "محذوفة",
-    deleteDigest: o.status === "محذوفة" && o.deleteDigest && o.deleteSeal === deletionSeal_(o) ? o.deleteDigest : "",
+  var actKeys=activityKeys_();
+  var stored_ = function (i) { var o = obj_(KS, rows[i]);
+    var safe=o.version && versionOf_(o,actKeys)===o.version;
+    return { version:safe?o.version:"", deleted: o.status === "محذوفة",
+    deleteDigest: safe && o.status === "محذوفة" && o.deleteDigest && o.deleteSeal === deletionSeal_(o) ? o.deleteDigest : "",
     rev: int_(o.rev, 0), upd: str_(o.updatedAt, 40), at: str_(o.arrivedAt, 40), mine: str_(o.device, 40) === devId }; };
   var changed = [], toAppend = [];
   incoming.forEach(function (s) {
-    if (s.del && duplicates[s.id]) { acks.push({ id: s.id, rev: s.rev, status: "rejected" }); return; }
+    if (repeated[s.id] || duplicates[s.id]) { acks.push({ id: s.id, rev: s.rev, status: "rejected" }); return; }
     var i = idx[s.id];
+    if (i === undefined && (s.base || s.del)) {
+      acks.push({id:s.id,rev:s.rev,status:"conflict",match:false,reason:"missing"});return;
+    }
     if (i === undefined) { var row = rowOf_(KS, s); toAppend.push(row); rows.push(row); idx[s.id] = rows.length - 1; changed.push({ s: s, isNew: true }); acks.push({ id: s.id, rev: s.rev, status: "inserted", match: true, stored: { rev: s.rev, upd: s.updatedAt, at: s.arrivedAt, mine: true } }); return; }
     var have = int_(rows[i][cRev - 1], 0);
+    var prior=obj_(KS,rows[i]), proof=stored_(i);
+    if(s.rev>have){
+      if(!proof.version||s.base!==proof.version||!body.requireDestination||proof.deleted||
+          s.childId!==prior.childId||s.del&&!s.deleteDigest){
+        acks.push({id:s.id,rev:s.rev,status:"conflict",serverRev:have,match:false,stored:proof});return;
+      }
+      // Append before replacing. Earlier activity rows are retained with their revision.
+      var history=keyMap_("تاريخ المراجعات");
+      appendRows_("تاريخ المراجعات",history,[rowOf_(history,prior)]);
+    }
     if (s.rev > have) { var old = obj_(KS, rows[i]); var nr = rowOf_(KS, s, rows[i]); rows[i] = nr; writeRows_(SH.SESS, KS, i + 2, [nr]); changed.push({ s: s, isNew: false, old: old }); acks.push({ id: s.id, rev: s.rev, status: "updated", match: true, stored: { rev: s.rev, upd: s.updatedAt, at: s.arrivedAt, mine: true } }); }
     else { var sc = stored_(i); /* (C3) نفس الرقم: هل هي نفس النسخة؟ أقدم: الشيت عنده نسخة تانية أحدث */
-      acks.push({ id: s.id, rev: s.rev, status: s.rev === have ? "same" : "older", serverRev: have, match: s.rev === have ? sameStamp_(sc.upd, s.updatedAt) : false, stored: sc }); }
+      acks.push({ id: s.id, rev: s.rev, status: s.rev === have ? "same" : "older", serverRev: have, match: s.rev !== have ? false : !sc.version ? (s.base===undefined?sameStamp_(sc.upd,s.updatedAt):false) :
+        (!s.updatedAt||!sc.upd)&&s.base===undefined?null:prior.contentKey===s.contentKey, version:sc.version, stored: sc }); }
   });
   appendRows_(SH.SESS, KS, toAppend);
 
@@ -430,6 +471,22 @@ function ingest_(body, p) {
     appendRows_(SH.ACT, KA, arows);
   }
 
+  // A partial write has no valid version. Refuse subsequent mutations until inspected.
+  if(changed.length){
+    if(SpreadsheetApp.flush)SpreadsheetApp.flush();
+    actKeys=activityKeys_();
+    var live=readAll_(KS);
+    changed.forEach(function(x){
+      var i=idx[x.s.id],o=obj_(KS,live[i]);
+      if(deletionSeal_(o)!==deletionSeal_(x.s)||(actKeys[o.id]||[]).length!==(x.s.del?0:x.s.activities.length))throw Error("CAS_READBACK");
+      var ver=versionOf_(o,actKeys);
+      KS.sh.getRange(i+2,KS.km.version).setValue(ver);
+      rows[i][KS.km.version-1]=ver;
+      acks.forEach(function(a){if(a.id===x.s.id){a.version=ver;a.stored=stored_(i);}});
+    });
+    if(SpreadsheetApp.flush)SpreadsheetApp.flush();
+  }
+
   /* ملخص الأطفال المتأثرين + التنبيهات */
   var all = rows.map(function (r) { return obj_(KS, r); });
   var kids = {}; changed.forEach(function (x) { if (x.s.childId) kids[x.s.childId] = 1; if (x.old && x.old.childId) kids[x.old.childId] = 1; });
@@ -443,7 +500,7 @@ function ingest_(body, p) {
       if (!v || typeof v !== "object") return; var id = str_(v.id, 160); if (!/^[\w:~.\-@]{3,160}$/.test(id)) return;
       var rev = int_(v.rev, 0, 0, 1000000), upd = str_(v.upd, 40).replace("T", " ").slice(0, 19), i = idx[id];
       if (duplicates[id] || i === undefined) { checks.push({ id: id, have: 0, match: false, stored: null }); return; }
-      var sc = stored_(i); checks.push({ id: id, have: sc.rev, match: sc.rev === rev ? sameStamp_(sc.upd, upd) : false, stored: sc });
+      var sc = stored_(i); checks.push({ id: id, have: sc.rev, match: sc.rev === rev ? (v.version ? v.version===sc.version : sameStamp_(sc.upd, upd)) : false, stored: sc });
     }); }
 
   /* الجهاز */
@@ -452,7 +509,7 @@ function ingest_(body, p) {
   if (changed.length) refreshToday_(false);
   var by = {}; acks.forEach(function (a) { var k = a.status === "same" && a.match === false ? "samex" : a.status; by[k] = (by[k] || 0) + 1; });
   return { acks: acks, alerts: alerts.length, device: devId, checks: checks,
-    summary: body.kind === "ping" ? "اتصال ✓" + (checks ? " · فحص " + checks.length : "") : Object.keys(by).map(function (k) { return { inserted: "جديدة", updated: "محدّثة", same: "مكررة", samex: "نفس الإصدار بنسخة مختلفة", older: "أقدم", rejected: "مرفوضة" }[k] + " " + by[k]; }).join(" · ") + (alerts.length ? " · تنبيهات " + alerts.length : "") };
+    summary: body.kind === "ping" ? "اتصال ✓" + (checks ? " · فحص " + checks.length : "") : Object.keys(by).map(function (k) { return { inserted: "جديدة", updated: "محدّثة", same: "مكررة", samex: "نفس الإصدار بنسخة مختلفة", older: "أقدم", conflict:"تعارض في المراجعة", rejected: "مرفوضة" }[k] + " " + by[k]; }).join(" · ") + (alerts.length ? " · تنبيهات " + alerts.length : "") };
 }
 
 /* (C3) نفس النسخة؟ true / false — ولو أي بصمة فاضية: null (مش عارف) */
