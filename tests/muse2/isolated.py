@@ -72,7 +72,7 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                   const S=ARST.Sync;
                   clearTimeout(S.timer); S.kick=()=>{};
                   window.log=[];window.faults=0;window.off=false;
-                  S.transport={post:async(_,b)=>{
+                  S.transport.post=async(_,b)=>{
                     if(window.off){window.faults++;throw Error('offline')}
                     if(window.gate && b.sessions?.length)
                       await new Promise(resolve=>window.release=resolve);
@@ -82,11 +82,14 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                       window.log.push(...r.acks.map(a=>a.status))
                     }
                     return r
-                  }};
+                  };
                   if(code)await S.pair(S.decode(code))
                 }""",code)
             pages=[fresh(browser),fresh(browser)]
+            errors=[]
             for p,code,tag in zip(pages,codes,"AB"):
+                p.on("pageerror",lambda e:errors.append("exception"))
+                p.on("console",lambda m:errors.append(m.type) if m.type in ("warning","error") else None)
                 p.expose_function("mockPost",post)
                 install(p,code)
                 p.evaluate("""async tag=>{
@@ -137,15 +140,40 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                      live(a)[0]["rev"]==(3 if flag else 4) and a.evaluate("ARST.Sync.allDelivered()"))
             toggle(True)
             toggle(False)
+            print("CONSOLE",errors,flush=True)
+            gate("pair.no-exceptions","exception" not in errors)
         finally:
             proc.terminate()
+
+
+def dialogs(browser):
+    p=fresh(browser)
+    p.evaluate("()=>{Object.defineProperty(navigator,'share',{value:undefined});Object.defineProperty(navigator,'canShare',{value:undefined})}")
+    seed(p)
+    backup(p)
+    names=p.locator('#view [data-a=shareBackup], #view [data-a=downloadBackup]').evaluate_all("els=>els.map(e=>e.dataset.a)")
+    print("HIST share10","PASS" if names==["downloadBackup"] else "UNMET",names,flush=True)
+    gate("unsupported.no-share", "shareBackup" not in names and "downloadBackup" in names)
+    import paths
+    paths.HTML=Path("site/index.html").read_bytes()
+    t=fresh(browser)
+    seed(t)
+    initial=records(body(t))
+    key=t.evaluate("ARST.Backup.snapshot('synthetic trial')")
+    t.evaluate("""async()=>ARST.Repo.saveSession({id:'trial-extra',childId:'m2',date:ARST.U.today(),
+      nonce:'synthetic-trial-extra',notes:'Synthetic D1b',activities:[]},{isNew:true})""")
+    gate("trial.extra",len(live(t))==2)
+    backup(t)
+    t.locator(f'[data-a="snapRestore"][data-id="{key}"]').click()
+    replace(t)
+    gate("trial.restore",records(body(t))==initial)
 
 
 if __name__=="__main__":
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
         try:
-            test={"rotation":rotation,"pair":pair}[sys.argv[1]]
+            test={"rotation":rotation,"pair":pair,"dialogs":dialogs}[sys.argv[1]]
             test(browser)
             print("COMPLETE",test.__name__)
         except Exception as e:

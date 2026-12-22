@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [pair, rotation]
+        suite: [pair, dialogs]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -56,7 +56,7 @@ jobs:
           cp App2/source/dist-trial/AR-Session-Tracker-TRIAL.html site/index.html
           sha256sum site/index.html App2/source/dist/AR-Session-Tracker.html App3/apps-script-c3/Code.gs
       - name: Two profiles or retention
-        if: matrix.suite == 'pair' || matrix.suite == 'rotation'
+        if: matrix.suite == 'dialogs' || matrix.suite == 'pair' || matrix.suite == 'rotation'
         run: python -B tests/muse2/isolated.py "${{ matrix.suite }}"
       - name: Historical diagnostics (inspect individual outcomes)
         if: matrix.suite == 'historical'
