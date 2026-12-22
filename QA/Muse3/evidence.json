@@ -1,0 +1,838 @@
+{
+  "base": "b5ed247c51f8238032333a406cdd5d27eeaeda6f",
+  "tested": "7dcf330907b3ebd850c38c43108f50423c690602",
+  "run": 51199290466,
+  "sha256": {
+    ".github/workflows/isolated.yml": "15f239483ffcea823f3fb1ab9c79ef54bec94f21d4f9c7b0583f91247c20202e",
+    "App2/source/src/ui2.js": "9fe0c5b9e9eaef75d1cf35089b7028b975032c481461f83e58dd9a321e3c03e1",
+    "tests/muse2/ISOLATED.md": "63ceb94ed1220c1399242ab17b7471c6a654e8771b36d155a39b141a2bce95d2",
+    "tests/muse2/history.py": "e36cf3f743cad1fa858f93b8decb597e82f4ce46ffd5500d7653e1402ad84218",
+    "tests/muse2/isolated.py": "4a5fe4e3273fe5c344c8c107a77c4d8b3fe32e64b04fa576b1dd983cee5ad7d8",
+    "tests/muse2/paths.py": "e5a54b38d47a5ba4a0251920be67eac411fb453a41f49c5effc584d914176011",
+    "tests/c3/test_c3.py": "cb2e6765a7887228b5d638a15153d591981653e3526bfa51dcbc70ff6621e739",
+    "tests/v141/test_v141.py": "1abf1c8b28850c3a5cff49ec04790893423164b42be4f02b5c53e556f8f1d2ba",
+    "tests/regression/test_app2.py": "4d6f6580fc375d158da8e45303ed2604d269a2e1b4ea4037e70303f058d53687",
+    "App1-Sensory-Assessment/Sensory-Assessment-Treatment-Planning-v9.1.0.html": "82c63fa89cabfb058debe2413131fae12b13d300ab5ebb6c93a2389a014fa0af",
+    "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+  },
+  "jobs": {
+    "G01-G05": {
+      "id": 158137914517,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914517",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "Passed G01-G05"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Status and browser shard",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "C16": {
+      "id": 158137914781,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914781",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST C16 ERROR [('29', 'guard'), ('296', 'c16'), ('232', 'wait_sync')]",
+        "DETAIL C16 timeout True"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Historical diagnostics (inspect individual outcomes)",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "D4d": {
+      "id": 158137914842,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914842",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST D4d ERROR [('40', 'guard'), ('550', 'd4d'), ('232', 'wait_sync')]",
+        "DETAIL D4d timeout True"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Historical diagnostics (inspect individual outcomes)",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "C21": {
+      "id": 158137914895,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914895",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST C21 UNMET []",
+        "DETAIL C21 on_old_sheet unconfirmed",
+        "DETAIL C21 after_upgrade unconfirmed",
+        "DETAIL C21 timeout False"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Historical diagnostics (inspect individual outcomes)",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "C18": {
+      "id": 158137914928,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914928",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST C18 UNMET []",
+        "DETAIL C18 timeout False"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Historical diagnostics (inspect individual outcomes)",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "faults": {
+      "id": 158137914933,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914933",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "PASS late.preflight",
+        "PASS late.pending",
+        "PASS late.delayed-write",
+        "PASS late.stored",
+        "PASS late.retry",
+        "PASS late.updated",
+        "PASS late.rollback-blocked",
+        "PASS late.route-blocked",
+        "PASS storeerr.preflight",
+        "PASS storeerr.stored",
+        "PASS storeerr.retry",
+        "PASS storeerr.updated",
+        "PASS storeerr.rollback-blocked",
+        "PASS storeerr.route-blocked",
+        "COMPLETE faults"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Two profiles or retention",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "G06-G10": {
+      "id": 158137914936,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914936",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "Passed G06-G10"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Status and browser shard",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "D1b": {
+      "id": 158137914945,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914945",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST D1b UNMET []",
+        "DETAIL D1b accepted False",
+        "DETAIL D1b sessions_at_snapshot 1",
+        "DETAIL D1b after_extra_session 2",
+        "DETAIL D1b after_restore 2",
+        "DETAIL D1b fixed False",
+        "DETAIL D1b defect False",
+        "DETAIL D1b timeout False"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Historical diagnostics (inspect individual outcomes)",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "integrity": {
+      "id": 158137914971,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914971",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "CAS PASS two-stale-devices",
+        "CAS PASS missing-base",
+        "CAS PASS same-time",
+        "CAS PASS before-delete",
+        "CAS PASS during-delete",
+        "CAS PASS late-edit",
+        "CAS PASS lost-retry",
+        "CAS PASS restart",
+        "CAS PASS stale-proof",
+        "CAS PASS offline",
+        "CAS PASS conflict-reload",
+        "CAS PASS two-tabs",
+        "CAS PASS resolve",
+        "CAS PASS resolve-stale",
+        "CAS PASS manual",
+        "CAS PASS manual-after-read"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "CAS, archive and legacy identity",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "G16-G21": {
+      "id": 158137914983,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137914983",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "Passed G16-G21"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Status and browser shard",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "G11-G15": {
+      "id": 158137915031,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915031",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "Passed G11-G15"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Status and browser shard",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "paths": {
+      "id": 158137915032,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915032",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "PASS E5.equal-revisions",
+        "PASS E5.total-label",
+        "OBSERVED old E5 live conflictOf match False",
+        "PASS E5.exact-incoming",
+        "PASS E5.only-local-live",
+        "PASS E5.local-only-child-kept",
+        "PASS E5.first-counts",
+        "PASS E5.visible-one",
+        "OBSERVED repeat preview includes one divergence True",
+        "PASS E5.repeat-label",
+        "PASS E5.repeat-zero-new",
+        "PASS E5.repeat-preview-divergence",
+        "PASS E5.reload",
+        "PASS E5.fresh-profile-recovery",
+        "PASS E6.cancel",
+        "PASS E6.replace-removes-extra",
+        "PASS E6.new-safety-copy",
+        "PASS E6.recover-before-image",
+        "PASS E6.held-retained",
+        "COMPLETE recovery",
+        "PASS E8.python-hash",
+        "PASS E7.rejected-no-change",
+        "COMPLETE integrity",
+        "PASS D7.hidden-not-lost",
+        "PASS D7.visible-restored",
+        "COMPLETE child",
+        "PASS D6.offline",
+        "PASS D6.pending",
+        "PASS D6.confirmed",
+        "COMPLETE deletion",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS D6.remote-baseline",
+        "PASS E6.linked-ui-block",
+        "PASS D6.remote-confirmed",
+        "PASS D6.pre-delete-single",
+        "PASS D6.cancel",
+        "PASS D6.no-snapshot-on-cancel",
+        "PASS D6.snapshot-before-commit",
+        "OBSERVED D6 snapshot delta 1",
+        "PASS D6.single-slot",
+        "PASS D6.confirmed-ui-safety",
+        "PASS D6.confirmed-ui-absent",
+        "PASS D6.confirmed-ui-remote",
+        "PASS D6.audit-points-to-exact-before-image",
+        "COMPLETE linked_ui",
+        "PASS E5.encrypted-at-rest",
+        "PASS E5.encrypted-local",
+        "COMPLETE encrypted"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Verify D6 D7 E5 E6 E7 E8",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "regression": {
+      "id": 158137915041,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915041",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Prior contracts and simulator",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "dialogs": {
+      "id": 158137915051,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915051",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST share10 PASS ['downloadBackup']",
+        "PASS unsupported.no-share",
+        "PASS trial.extra",
+        "PASS trial.restore",
+        "COMPLETE dialogs"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Two profiles or retention",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "C06": {
+      "id": 158137915152,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915152",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST C06 UNMET []",
+        "DETAIL C06 stored_before_error False",
+        "DETAIL C06 rows 1 violations 0",
+        "DETAIL C06 inv delivered",
+        "DETAIL C06 timeout False"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Historical diagnostics (inspect individual outcomes)",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "pair": {
+      "id": 158137915278,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915278",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "PASS pair.offline",
+        "PASS pair.reload",
+        "PASS pair.devices",
+        "PASS pair.delivered.A",
+        "PASS pair.retry.A",
+        "PASS pair.delivered.B",
+        "PASS pair.retry.B",
+        "PASS pair.dedup",
+        "PASS pair.sequence.A",
+        "PASS pair.author-child.A",
+        "PASS pair.sequence.B",
+        "PASS pair.author-child.B",
+        "PASS pair.unique.A",
+        "PASS pair.columns.A",
+        "PASS pair.unique.B",
+        "PASS pair.columns.B",
+        "PASS pair.base-control",
+        "PASS pair.stale-refused",
+        "PASS pair.stale-same-device",
+        "PASS pair.early-undo",
+        "PASS pair.unique.B",
+        "PASS pair.undo-remote",
+        "TOGGLE True 2 1 3 {'ack': ['inserted', 'updated', 'updated'], 'state': 'ok', 'running': False, 'delivered': True}",
+        "PASS pair.delete",
+        "PASS pair.protected-tombstone",
+        "PASS pair.audit-sequence",
+        "PASS pair.conflict-reload",
+        "CONSOLE ['resource', 'warning', 'resource', 'warning', 'resource', 'warning', 'resource', 'warning']",
+        "HIST Z-profile PASS",
+        "PASS pair.no-exceptions",
+        "COMPLETE pair"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Two profiles or retention",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "C05": {
+      "id": 158137915281,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915281",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "HIST C05 UNMET []",
+        "DETAIL C05 late_request_wrote False",
+        "DETAIL C05 rows 1 violations 0",
+        "DETAIL C05 inv delivered",
+        "DETAIL C05 timeout False"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Historical diagnostics (inspect individual outcomes)",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    },
+    "rotation": {
+      "id": 158137915321,
+      "url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466/job/158137915321",
+      "status": "success",
+      "build": {
+        "site/index.html": "dec2677a6084207e76e75c3dd57e750a6c0cd978639050654296bf246afd0ca4",
+        "App2/source/dist/AR-Session-Tracker.html": "09cf4ce51f4a9390072917cf3b3e69dd9eb2aeebc2936a39758b8ad26f90c6a8",
+        "App3/apps-script-c3/Code.gs": "670387deb0478d2a22daf5e320400dcb62597800ba13eec16800f479e2bef5f3"
+      },
+      "excerpt": [
+        "PASS external.copy",
+        "EXPORT_SHA256 7002a489d1e3fc6e46d0de39a6b28b39567ebb46a45c373e076a294939e3ac05",
+        "PASS snapshot.write.0",
+        "PASS snapshot.window.0",
+        "PASS snapshot.write.1",
+        "PASS snapshot.window.1",
+        "PASS snapshot.write.2",
+        "PASS snapshot.window.2",
+        "PASS snapshot.write.3",
+        "PASS snapshot.window.3",
+        "PASS snapshot.write.4",
+        "PASS snapshot.window.4",
+        "PASS snapshot.write.5",
+        "PASS snapshot.window.5",
+        "PASS snapshot.write.6",
+        "PASS snapshot.window.6",
+        "PASS snapshot.write.7",
+        "PASS snapshot.window.7",
+        "PASS snapshot.write.8",
+        "PASS snapshot.window.8",
+        "PASS snapshot.write.9",
+        "PASS snapshot.window.9",
+        "PASS snapshot.write.10",
+        "PASS snapshot.window.10",
+        "PASS snapshot.write.11",
+        "PASS snapshot.window.11",
+        "PASS snapshot.write.12",
+        "PASS snapshot.window.12",
+        "PASS snapshot.write.13",
+        "PASS snapshot.window.13",
+        "PASS snapshot.write.14",
+        "PASS snapshot.window.14",
+        "PASS snapshot.write.15",
+        "PASS snapshot.window.15",
+        "PASS snapshot.write.16",
+        "PASS snapshot.window.16",
+        "PASS snapshot.write.17",
+        "PASS snapshot.window.17",
+        "PASS rotation.evicted",
+        "PASS rotation.oldest-restored",
+        "PASS rotation.external-restored",
+        "COMPLETE rotation"
+      ],
+      "passed_steps": [
+        "Set up job",
+        "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Build and pin",
+        "Two profiles or retention",
+        "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+        "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "Complete job"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "head_sha": "7dcf330907b3ebd850c38c43108f50423c690602",
+      "id": 51199290466,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199290466",
+      "conclusion": "success"
+    },
+    {
+      "head_sha": "70d6d46680d5109e6edb4cca6e95a61cdd8910f2",
+      "id": 51199008754,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51199008754",
+      "conclusion": "success"
+    },
+    {
+      "head_sha": "f639a9c5ced1702332056260a3a5401a17a533a6",
+      "id": 51198669483,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51198669483",
+      "conclusion": "success"
+    },
+    {
+      "head_sha": "bd0d8e78886de21ea4d655d2f6a91e0f94262788",
+      "id": 51198292185,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51198292185",
+      "conclusion": "failure"
+    },
+    {
+      "head_sha": "e14540c809a3f2843441d5ed73f85e1c846f9bc4",
+      "id": 51198055009,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51198055009",
+      "conclusion": "failure"
+    },
+    {
+      "head_sha": "376830f569623bb542b39e8c10eb4b9898e8f315",
+      "id": 51197689970,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51197689970",
+      "conclusion": "failure"
+    },
+    {
+      "head_sha": "a8486bf932e625972531d93186b55a9916322da2",
+      "id": 51197402812,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51197402812",
+      "conclusion": "success"
+    },
+    {
+      "head_sha": "3dd00a6af14b144bfc273f047a05d987b761b0bb",
+      "id": 51197104613,
+      "html_url": "https://github.com/MahmoudRabee/ar-system/actions/runs/51197104613",
+      "conclusion": "failure"
+    }
+  ],
+  "prior_failures": {
+    "158130532138": [
+      "FAIL E5.total-label",
+      "FAIL E5.repeat-label",
+      "OBSERVED D6 snapshot delta 2",
+      "FAIL D6.single-slot",
+      "INCOMPLETE linked_ui AssertionError [381, 334, 25]"
+    ],
+    "158132531950": [
+      "INCOMPLETE Error [149, 91, 71]"
+    ],
+    "158133802306": [
+      "STOP pair.undo",
+      "INCOMPLETE AssertionError [177, 142, 138, 11]"
+    ],
+    "158134589183": [
+      "TOGGLE True 2 1 3 {'ack': ['inserted', 'updated', 'updated'], 'state': 'ok', 'running': False, 'delivered': True}",
+      "TOGGLE False 2 1 4 {'ack': ['inserted', 'updated', 'updated', 'conflict'], 'state': 'issues', 'running': False, 'delivered': False}",
+      "STOP pair.undo",
+      "INCOMPLETE AssertionError [178, 143, 139, 11]"
+    ]
+  },
+  "interpretation": "Job success for historical diagnostics means collection completed. UNMET and ERROR are unresolved. No real devices or real Sheets."
+}
