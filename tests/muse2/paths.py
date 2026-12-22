@@ -22,6 +22,7 @@ def check(label, value):
     print("PASS" if passed else "FAIL", label, flush=True)
     if not passed:
         failures.append(label)
+        if label.startswith("D6."): raise AssertionError(label)
 
 
 def fresh(browser):
@@ -122,6 +123,7 @@ def divergent(browser):
     check("E5.equal-revisions", inc["id"] == local["id"] == SID and
           inc["rev"] == local["rev"] == 2 and inc["p"]["notes"] != local["p"]["notes"])
     before, after = merge(b, incoming_file)
+    check("E5.total-label", "إجمالي الاختلافات للمراجعة 1" in before and "منها تعارضات جديدة معزولة 1" in after)
     legacy = b.evaluate("""async()=> (await ARST.Repo.sessions())
         .some(x=>x.conflictOf==='m2-session')""")
     print("OBSERVED old E5 live conflictOf match", legacy, flush=True)
@@ -134,6 +136,7 @@ def divergent(browser):
     check("E5.visible-one", b.locator("#view details bdi").all_text_contents().count(SID)==1)
     before, after = merge(b, incoming_file)
     print("OBSERVED repeat preview includes one divergence", "للمراجعة 1" in before, flush=True)
+    check("E5.repeat-label", "إجمالي الاختلافات للمراجعة 1" in before and "منها تعارضات جديدة معزولة 0" in after)
     check("E5.repeat-zero-new", "جديدة معزولة 0" in after and holds(b)==q and live(b)==[local])
     count(b, 1)
     # The preview counts input conflicts; the result counts new holds only.
@@ -328,6 +331,7 @@ def linked_ui(browser):
             copies=p.evaluate("""async ids=>(await ARST.DB.getAll('snapshots'))
               .filter(x=>!ids.includes(x.id)).map(x=>x.p.data.sessions)""",ids)
             print("OBSERVED D6 snapshot delta",len(copies),flush=True)
+            check("D6.single-slot",len(copies)==1)
             check("D6.confirmed-ui-safety",deleted in copies)
             check("D6.confirmed-ui-absent",live(p)==[])
             check("D6.confirmed-ui-remote",post(None)=={"rows":1,"active":0})
@@ -380,6 +384,7 @@ with sync_playwright() as pw:
             failures.append(test.__name__)
             print("INCOMPLETE",test.__name__,type(exc).__name__,
                   [x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename==__file__],flush=True)
+            if test in (deletion,linked_ui): break
         finally:
             for context in list(browser.contexts):
                 context.close()
