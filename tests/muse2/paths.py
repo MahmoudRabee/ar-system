@@ -333,8 +333,21 @@ def linked_ui(browser):
             button(p,1)
             check("D6.cancel",live(p)==deleted and len(deleted)==1)
             check("D6.no-snapshot-on-cancel",ids==p.evaluate("async()=> (await ARST.Backup.snapshots()).map(x=>x.id)"))
+            # Pause after durable verification but before the purge transaction.
+            p.evaluate("""()=>{
+                const B=ARST.Backup, original=B.verifiedSnapshot.bind(B)
+                B.verifiedSnapshot=async(...args)=>{
+                    const witness=await original(...args)
+                    await new Promise(resolve=>window.allowCommit=resolve)
+                    return witness
+                }
+            }""")
             p.click(selector)
             button(p,0)
+            p.wait_for_function("()=>typeof window.allowCommit==='function'")
+            check("D6.snapshot-before-commit",live(p)==deleted and
+                  p.evaluate("async ids=>(await ARST.Backup.snapshots()).filter(s=>!ids.includes(s.id)).length",ids)==1)
+            p.evaluate("window.allowCommit()")
             p.wait_for_function("async()=>!(await ARST.DB.get('sessions','m2-session'))",timeout=8000)
             expect(p.locator(selector)).to_have_count(0)
             copies=p.evaluate("""async ids=>(await ARST.DB.getAll('snapshots'))

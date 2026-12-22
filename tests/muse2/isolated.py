@@ -206,6 +206,69 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
             proc.terminate()
 
 
+def faults(browser):
+    for mode in ("late","storeerr"):
+        with subprocess.Popen(["node","-e",NODE],stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE,encoding="utf8") as proc:
+            try:
+                def post(data):
+                    proc.stdin.write(json.dumps(data)+"\n")
+                    proc.stdin.flush()
+                    return json.loads(proc.stdout.readline())
+                code=json.loads(proc.stdout.readline())
+                p=fresh(browser)
+                p.expose_function("mockPost",post)
+                seed(p)
+                p.evaluate("""async ([code,mode])=>{
+                    const S=ARST.Sync
+                    await S.pair(S.decode(code))
+                    window.sent=[]
+                    S.transport.post=async(_,b)=>{
+                        sent.push(b.kind)
+                        if(b.sessions?.length && !window.captured){
+                            window.captured=structuredClone(b)
+                            if(mode==='late')throw Error('synthetic timeout')
+                            await mockPost(b)
+                            return {ok:false,error:'SERVER',message:'synthetic store error'}
+                        }
+                        return await mockPost(b)
+                    }
+                    await S.run(true)
+                }""",[code,mode])
+                gate(mode+".preflight",p.evaluate("sent[0]==='ping' && sent.includes('sessions') && !ARST.Sync.allDelivered()"))
+                if mode=="late":
+                    gate(mode+".pending",post(None)["rows"]==0)
+                    gate(mode+".delayed-write",post(p.evaluate("captured"))["acks"][0]["status"]=="inserted")
+                gate(mode+".stored",post(None)=={"rows":1,"active":1})
+                p.evaluate("ARST.Sync.run(true)")
+                gate(mode+".retry",post(None)=={"rows":1,"active":1} and p.evaluate("ARST.Sync.allDelivered()"))
+                old=body(p)
+                edit(p,"Synthetic current revision")
+                p.evaluate("ARST.Sync.run(true)")
+                gate(mode+".updated",p.evaluate("ARST.Sync.allDelivered()") and live(p)[0]["rev"]==2)
+                backup(p)
+                now=state(p)
+                upload(p,old)
+                title(p,"معاينة الاستعادة")
+                button(p,1)
+                title(p,"معاينة الاستبدال الكامل")
+                expect(p.locator("#modal")).to_contain_text("الاستبدال موقوف")
+                gate(mode+".rollback-blocked",state(p)==now and p.locator("#modal .mbtns button").count()==1)
+                button(p,0)
+                p.evaluate("""async code=>{
+                    const S=ARST.Sync
+                    await S.unpair()
+                    const info=S.decode(code)
+                    await S.pair({...info,url:info.url.replace('TEST_ONLY','OTHER_TEST')})
+                    window.sent=[]
+                    await S.run(true)
+                }""",code)
+                gate(mode+".route-blocked",p.evaluate("!sent.includes('sessions') && !ARST.Sync.allDelivered()") and
+                     live(p)[0]["rev"]==2 and post(None)=={"rows":1,"active":1})
+            finally:
+                proc.terminate()
+
+
 def dialogs(browser):
     p=fresh(browser)
     p.evaluate("()=>{Object.defineProperty(navigator,'share',{value:undefined});Object.defineProperty(navigator,'canShare',{value:undefined})}")
@@ -233,7 +296,7 @@ if __name__=="__main__":
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
         try:
-            test={"rotation":rotation,"pair":pair,"revive-probe":pair,"dialogs":dialogs}[sys.argv[1]]
+            test={"rotation":rotation,"pair":pair,"faults":faults,"revive-probe":pair,"dialogs":dialogs}[sys.argv[1]]
             test(browser)
             print("COMPLETE",test.__name__)
         except Exception as e:
