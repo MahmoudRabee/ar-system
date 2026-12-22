@@ -376,7 +376,7 @@ def encrypted(browser):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
-    for test in (recovery,integrity,child,deletion,linked_ui,linked_ui,linked_ui,encrypted):
+    for test in (recovery,integrity,child,deletion,*([linked_ui]*10),encrypted):
         try:
             test(browser)
             print("COMPLETE",test.__name__,flush=True)

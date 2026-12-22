@@ -585,7 +585,7 @@ const Act={
         +'<p>'+n("children")+' طفل · '+n("plans")+' إصدار خطة · '+n("sessions")+' جلسة · '+n("audit")+' سجل تعديل</p>'
         +'<p>'+(opt?.internal?"لقطة داخلية من الجهاز ده":"✓ البصمة مطابقة (SHA-256)")+(body.encrypted?" · مشفّرة":"")+'</p>';
       const mode=await UI.modal({title:"♻️ معاينة الاستعادة",wide:true,body:info
-        +'<p><b>دمج (موصى به)</b> يضيف '+preview.added+' سجل. التعارضات المعزولة للمراجعة '+preview.conflicts+'، من غير حذف أو كتابة فوق السجلات الحالية. بنحفظ لقطة أمان ونتحقق منها الأول.</p>'
+        +'<p><b>دمج (موصى به)</b> يضيف '+preview.added+' سجل. إجمالي الاختلافات للمراجعة '+preview.conflicts+' (بما فيها المعزولة قبل كده)، من غير حذف أو كتابة فوق السجلات الحالية. بنحفظ لقطة أمان ونتحقق منها الأول.</p>'
         +'<p>الاستبدال الكامل له معاينة وتأكيد منفصل. الشيت مش نسخة احتياطية.</p>',
         buttons:[{v:"merge",t:"دمج (موصى به)"},{v:"replace",t:"معاينة الاستبدال الكامل",cls:"ghost danger"},{v:null,t:"إلغاء"}]});
       if(!mode)return;
@@ -603,7 +603,7 @@ const Act={
       }
       const s=await Backup.restore(body,mode,UI.password,null,{preview});
       Backup.noteChange().catch(()=>{});
-      UI.modal({title:"✓ تمت الاستعادة",body:'<p>اتضاف '+s.added+'، اتحدّث '+s.updated+'، بدون تغيير '+s.kept+'، تعارضات جديدة معزولة '+s.conflicts+'.</p><p>لقطة الأمان موجودة في «اللقطات الداخلية».</p>'});
+      UI.modal({title:"✓ تمت الاستعادة",body:'<p>اتضاف '+s.added+'، اتحدّث '+s.updated+'، بدون تغيير '+s.kept+'، '+(mode==='merge'?'إجمالي الاختلافات '+preview.conflicts+'، منها ':'')+'تعارضات جديدة معزولة '+s.conflicts+'.</p><p>لقطة الأمان موجودة في «اللقطات الداخلية».</p>'});
       UI.keepScroll=true;UI.render()
     }catch(e){
       if(e.message==="CANCEL")return;
@@ -642,7 +642,7 @@ const Act={
       if(!await Repo.setDeleted("sessions",el.dataset.id,false,"session",link))throw Error("STALE")
     }catch(e){UI.toast("تعذر الاسترجاع. راجع حالة الأرشيف والوجهة ثم حاول مجددًا.","warn");UI.render();return}
     await Repo.loadStats();UI.toast("✓ اتسترجعت الجلسة.");UI.keepScroll=true;UI.render()},
-  async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;await Backup.snapshot("قبل حذف جلسة نهائياً");try{await Repo.purge("sessions",el.dataset.id,"session")}catch(e){purgeError(e);return}UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
+  async purgeSession(el){if(!(await UI.confirm("حذف الجلسة نهائياً؟ لا يمكن التراجع (إلا من نسخة احتياطية).","حذف نهائي")))return;try{await Repo.purge("sessions",el.dataset.id,"session")}catch(e){purgeError(e);return}UI.toast("اتحذفت نهائياً.");UI.keepScroll=true;UI.render()},
   async restoreDraft(el){const r=await DB.get("drafts",el.dataset.id);if(!r)return;const orig=r.key.replace(/^trash:/,"").replace(/:\d+$/,"");const exists=await DB.get("drafts",orig);
     const key=exists?orig+"#"+Date.now().toString(36):orig;const rec=Object.assign({},r,{key,del:0,delAt:null});delete rec.del;delete rec.delAt;
     await Store.commit({puts:[{store:"drafts",rec}],deletes:[{store:"drafts",key:r.key}]});UI.toast(exists?"✓ اتسترجعت (فيه مسودة أحدث لنفس الطفل، فدي اتحفظت جنبها).":"✓ اتسترجعت المسودة — تلاقيها في الرئيسية.");UI.keepScroll=true;UI.render()},
