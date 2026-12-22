@@ -119,6 +119,9 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
             for p,tag in zip(pages,"AB"):
                 gate("pair.delivered."+tag,p.evaluate("ARST.Sync.allDelivered() && log.includes('inserted')"))
                 retry=post(p.evaluate("lastBody"))["acks"][0]
+                if tag=="A":
+                    stale=p.evaluate("lastBody.sessions[0]")
+                    stale.update(base=retry["version"],rev=9,notes="synthetic stale")
                 gate("pair.retry."+tag,retry["status"]=="same" and retry["match"])
                 p.evaluate("""async tag=>{
                   const R=ARST.Repo,s=await R.session('m2-'+tag)
@@ -139,8 +142,40 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                 gate("pair.delete" if flag else "pair.undo",r["rows"]==2 and r["active"]==(1 if flag else 2) and
                      any("m2-B" in row and "updated-B" in row and "نشطة" in row for row in r["data"]) and
                      live(a)[0]["rev"]==(3 if flag else 4) and a.evaluate("ARST.Sync.allDelivered()"))
+            late=b.evaluate("""async old=>{
+                const S=ARST.Sync, msg=await S.body('sessions',[old])
+                msg.requireDestination=lastBody.requireDestination
+                const res=await mockPost(msg)
+                return res.acks[0].status
+            }""",stale)
+            gate("pair.stale-refused",late=="conflict" and post(None)==remote)
+            # Device B reverses its own soft delete before dispatch.
+            b.evaluate("""async()=>{
+                const R=ARST.Repo
+                await R.setDeleted('sessions','m2-B',true,'session')
+                await R.setDeleted('sessions','m2-B',false,'session')
+                await ARST.Sync.run(true)
+            }""")
+            gate("pair.early-undo",live(b)[0]["rev"]==4 and not live(b)[0]["del"] and
+                 b.evaluate("ARST.Sync.allDelivered()") and post(None)["active"]==2)
             toggle(True)
-            toggle(False)
+            if sys.argv[1]=="revive-probe":
+                # Keep the original, incompatible revival probe available verbatim.
+                toggle(False)
+                return
+            # Batch 4 deliberately forbids reviving a confirmed tombstone.
+            tomb=post(None)
+            a.evaluate("""async()=>{
+              await ARST.Repo.setDeleted('sessions','m2-A',false,'session')
+              await ARST.Sync.run(true)
+            }""")
+            gate("pair.protected-tombstone",post(None)==tomb and live(a)[0]["rev"]==4 and not live(a)[0]["del"]
+                 and live(a)[0]["p"]["notes"]=="updated-A" and
+                 a.evaluate("log.at(-1)==='conflict' && !ARST.Sync.allDelivered() && ARST.Sync.stateOf('m2-A',4)==='diverged'"))
+            a.reload()
+            install(a,None)
+            gate("pair.conflict-reload",a.evaluate("ARST.Sync.stateOf('m2-A',4)==='diverged'") and
+                 live(a)[0]["p"]["notes"]=="updated-A" and post(None)==tomb)
             print("CONSOLE",errors,flush=True)
             gate("pair.no-exceptions","exception" not in errors)
         finally:
@@ -174,7 +209,7 @@ if __name__=="__main__":
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
         try:
-            test={"rotation":rotation,"pair":pair,"dialogs":dialogs}[sys.argv[1]]
+            test={"rotation":rotation,"pair":pair,"revive-probe":pair,"dialogs":dialogs}[sys.argv[1]]
             test(browser)
             print("COMPLETE",test.__name__)
         except Exception as e:

@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [pair]
+        suite: [pair, rotation, dialogs, paths, integrity, regression, G01-G05, G06-G10, G11-G15, G16-G21, C05, C06, C16, C18, C21, D1b, D4d]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -59,7 +59,9 @@ jobs:
         if: matrix.suite == 'dialogs' || matrix.suite == 'pair' || matrix.suite == 'rotation'
         run: python -B tests/muse2/isolated.py "${{ matrix.suite }}"
       - name: Historical diagnostics (inspect individual outcomes)
-        if: matrix.suite == 'historical'
+        if: startsWith(matrix.suite, 'C') || startsWith(matrix.suite, 'D') && matrix.suite != 'dialogs'
+        env:
+          ONLY: ${{ matrix.suite }}
         run: python -B tests/muse2/history.py
       - name: CAS, archive and legacy identity
         if: matrix.suite == 'integrity'
