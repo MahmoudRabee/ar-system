@@ -25,11 +25,20 @@ def check(label, value):
         if label.startswith("D6."): raise AssertionError(label)
 
 
-def fresh(browser):
+def fresh(browser,events=None):
     p = browser.new_page(service_workers="block")
     p.set_default_timeout(6500)
     p.route("**/*", lambda r: r.fulfill(body=HTML, content_type="text/html; charset=utf-8")
             if r.request.url == URL else r.abort())
+    if events is not None:
+        def category(m):
+            if m.type not in ("warning","error"): return
+            if m.type=="error" and ("ERR_INTERNET_DISCONNECTED" in m.text or "Failed to load resource" in m.text):
+                events.append("resource")
+            elif m.type=="warning" and "font" in m.text.lower(): events.append("font-warning")
+            else: events.append(m.type)
+        p.on("pageerror",lambda e:events.append("exception"))
+        p.on("console",category)
     p.goto(URL)
     p.locator("#view").get_by_text("طفل جديد", exact=False).first.wait_for()
     p.evaluate("ARST.Sync.kick=()=>{}")

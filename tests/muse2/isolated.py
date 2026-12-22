@@ -57,7 +57,7 @@ def pair(browser):
     lab=NODE[:NODE.index("console.log")] + """
 console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
  ctx.createPairing({specialist,centerId:'nextstep'}).code)));
-""" + NODE[NODE.index("require('readline')"):].replace("rows:rows.length,", "data:rows,rows:rows.length,")
+""" + NODE[NODE.index("require('readline')"):].replace("rows:rows.length,", "data:rows,headers:sheetDump(ctx)['الجلسات'][0],history:(sheetDump(ctx)['تاريخ المراجعات']||[]).slice(1),rows:rows.length,")
     with subprocess.Popen(["node","-e",lab],stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE,encoding="utf8") as proc:
         try:
@@ -85,11 +85,9 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                   };
                   if(code)await S.pair(S.decode(code))
                 }""",code)
-            pages=[fresh(browser),fresh(browser)]
             errors=[]
+            pages=[fresh(browser,errors),fresh(browser,errors)]
             for p,code,tag in zip(pages,codes,"AB"):
-                p.on("pageerror",lambda e:errors.append("exception"))
-                p.on("console",lambda m:errors.append(m.type) if m.type in ("warning","error") else None)
                 p.expose_function("mockPost",post)
                 install(p,code)
                 p.evaluate("""async tag=>{
@@ -142,6 +140,20 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                 gate("pair.delete" if flag else "pair.undo",r["rows"]==2 and r["active"]==(1 if flag else 2) and
                      any("m2-B" in row and "updated-B" in row and "نشطة" in row for row in r["data"]) and
                      live(a)[0]["rev"]==(3 if flag else 4) and a.evaluate("ARST.Sync.allDelivered()"))
+            def indexed(response,key="data"):
+                return [dict(zip(response["headers"],row)) for row in response[key]]
+            def row(response,tag):
+                matches=[r for r in indexed(response) if r["معرف الجلسة"]=="m2-"+tag]
+                gate("pair.unique."+tag,len(matches)==1)
+                return matches[0]
+            for p,tag in zip(pages,"AB"):
+                current=row(remote,tag)
+                gate("pair.columns."+tag,all(current[k]==v for k,v in {
+                     "معرف الطفل":"synthetic-child-"+tag,"ملاحظة الجلسة":"updated-"+tag,
+                     "الأخصائي":"Synth"+tag,"الجهاز":p.evaluate("lastBody.device.id")[:40],
+                     "الإصدار":2,"الحالة":"نشطة"}.items()))
+            gate("pair.base-control",bool(stale["base"]) and a.evaluate("!!lastBody.requireDestination && lastBody.requireDestination.length>0") and
+                 a.evaluate("lastBody.sessions[0].base")==stale["base"])
             late=b.evaluate("""async old=>{
                 const S=ARST.Sync, msg=await S.body('sessions',[old])
                 msg.requireDestination=lastBody.requireDestination
@@ -149,6 +161,12 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                 return res.acks[0].status
             }""",stale)
             gate("pair.stale-refused",late=="conflict" and post(None)==remote)
+            control=a.evaluate("""async old=>{
+                const msg=structuredClone(lastBody)
+                msg.sessions=[old]
+                return (await mockPost(msg)).acks[0].status
+            }""",stale)
+            gate("pair.stale-same-device",control=="conflict" and post(None)==remote)
             # Device B reverses its own soft delete before dispatch.
             b.evaluate("""async()=>{
                 const R=ARST.Repo
@@ -158,6 +176,9 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
             }""")
             gate("pair.early-undo",live(b)[0]["rev"]==4 and not live(b)[0]["del"] and
                  b.evaluate("ARST.Sync.allDelivered()") and post(None)["active"]==2)
+            reverted=row(post(None),"B")
+            gate("pair.undo-remote",reverted["الإصدار"]==4 and reverted["الحالة"]=="نشطة" and
+                 reverted["ملاحظة الجلسة"]=="updated-B" and b.evaluate("log.at(-1)==='updated'"))
             toggle(True)
             if sys.argv[1]=="revive-probe":
                 # Keep the original, incompatible revival probe available verbatim.
@@ -172,11 +193,14 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
             gate("pair.protected-tombstone",post(None)==tomb and live(a)[0]["rev"]==4 and not live(a)[0]["del"]
                  and live(a)[0]["p"]["notes"]=="updated-A" and
                  a.evaluate("log.at(-1)==='conflict' && !ARST.Sync.allDelivered() && ARST.Sync.stateOf('m2-A',4)==='diverged'"))
+            gate("pair.audit-sequence",all([r["الإصدار"] for r in indexed(tomb,"history")
+                if r["معرف الجلسة"]=="m2-"+tag]==[1,2] for tag in "AB"))
             a.reload()
             install(a,None)
             gate("pair.conflict-reload",a.evaluate("ARST.Sync.stateOf('m2-A',4)==='diverged'") and
                  live(a)[0]["p"]["notes"]=="updated-A" and post(None)==tomb)
             print("CONSOLE",errors,flush=True)
+            print("HIST Z-profile","UNMET" if any(x in errors for x in ("exception","error")) else "PASS")
             gate("pair.no-exceptions","exception" not in errors)
         finally:
             proc.terminate()

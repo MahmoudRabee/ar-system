@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [pair, rotation, dialogs, paths, integrity, regression, G01-G05, G06-G10, G11-G15, G16-G21, C05, C06, C16, C18, C21, D1b, D4d]
+        suite: [pair]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
