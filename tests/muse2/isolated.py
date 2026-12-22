@@ -1,0 +1,155 @@
+"""Only synthetic state in disposable CI profiles. Fail closed on any mismatch."""
+from paths import *
+import subprocess
+import tempfile
+from observe_sync import NODE
+
+
+def gate(key, ok):
+    print("PASS" if ok else "STOP", key, flush=True)
+    if not ok:
+        raise AssertionError(key)
+
+
+def records(x):
+    return {k:x["data"][k] for k in ("children","sessions","plans")}
+
+
+def rotation(browser):
+    p=fresh(browser)
+    seed(p)
+    backup(p)
+    early=records(body(p))
+    with p.expect_download() as d:
+        p.locator('[data-a="downloadBackup"]').first.click()
+    with tempfile.TemporaryDirectory() as out:
+        external=Path(out)/"synthetic.arbak"
+        d.value.save_as(external)
+        raw=external.read_bytes()
+        gate("external.copy", raw==d.value.path().read_bytes() and records(json.loads(raw))==early)
+        print("EXPORT_SHA256",hashlib.sha256(raw).hexdigest(),flush=True)
+        saved={}
+        for i in range(18):
+            if i:
+                edit(p,"synthetic rotation "+str(i))
+            before=records(body(p))
+            key=p.evaluate("i=>ARST.Backup.snapshot('synthetic-'+i)",i)
+            gate("snapshot.write."+str(i),key and key not in saved)
+            saved[key]=before
+            snaps=p.evaluate("ARST.Backup.snapshots()")
+            expected=list(saved)[-15:][::-1]
+            gate("snapshot.window."+str(i),[s["id"] for s in snaps]==expected and
+                 all(records(s["p"])==saved[s["id"]] for s in snaps) and records(body(p))==before)
+        p.reload()
+        backup(p)
+        oldest=expected[-1]
+        gate("rotation.evicted",len(expected)==15 and list(saved)[0] not in expected)
+        p.locator(f'[data-a="snapRestore"][data-id="{oldest}"]').click()
+        replace(p)
+        gate("rotation.oldest-restored",records(body(p))==saved[oldest])
+        q=fresh(browser)
+        backup(q)
+        merge(q,json.loads(external.read_bytes()))
+        gate("rotation.external-restored",records(body(q))==early and raw==external.read_bytes())
+
+
+def pair(browser):
+    lab=NODE[:NODE.index("console.log")] + """
+console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
+ ctx.createPairing({specialist,centerId:'nextstep'}).code)));
+""" + NODE[NODE.index("require('readline')"):].replace("rows:rows.length,", "data:rows,rows:rows.length,")
+    with subprocess.Popen(["node","-e",lab],stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE,encoding="utf8") as proc:
+        try:
+            codes=json.loads(proc.stdout.readline())
+            def post(data):
+                proc.stdin.write(json.dumps(data)+"\n")
+                proc.stdin.flush()
+                return json.loads(proc.stdout.readline())
+            def install(p,code):
+                p.wait_for_function("()=>window.ARST?.Sync.ready && document.querySelector('#view')?.textContent.trim()")
+                p.evaluate("""async code=>{
+                  const S=ARST.Sync;
+                  clearTimeout(S.timer); S.kick=()=>{};
+                  window.log=[];window.faults=0;window.off=false;
+                  S.transport={post:async(_,b)=>{
+                    if(window.off){window.faults++;throw Error('offline')}
+                    if(window.gate && b.sessions?.length)
+                      await new Promise(resolve=>window.release=resolve);
+                    const r=await mockPost(b);
+                    if(b.sessions?.length){
+                      window.lastBody=b;
+                      window.log.push(...r.acks.map(a=>a.status))
+                    }
+                    return r
+                  }};
+                  if(code)await S.pair(S.decode(code))
+                }""",code)
+            pages=[fresh(browser),fresh(browser)]
+            for p,code,tag in zip(pages,codes,"AB"):
+                p.expose_function("mockPost",post)
+                install(p,code)
+                p.evaluate("""async tag=>{
+                  const {Repo:R,U}=ARST,childId='synthetic-child-'+tag;
+                  await R.saveChild({id:childId,name:'Synthetic '+tag},{isNew:true});
+                  await R.saveSession({id:'m2-'+tag,childId,date:U.today(),
+                    nonce:'nonce-'+tag,source:{type:'app'},attendance:'present',
+                    notes:'note-'+tag,activities:[]},{isNew:true})
+                }""",tag)
+            a,b=pages
+            b.evaluate("async()=>{window.off=true;await ARST.Sync.run(true)}")
+            gate("pair.offline", b.evaluate("faults>0 && !ARST.Sync.allDelivered()") and post(None)["rows"]==0)
+            b.reload()
+            install(b,None)
+            gate("pair.reload",len(live(b))==1 and live(b)[0]["p"]["notes"]=="note-B")
+            def overlap():
+                for p in pages:
+                    p.evaluate("()=>{window.release=null;window.gate=true;window.job=ARST.Sync.run(true)}")
+                for p in pages:
+                    p.wait_for_function("()=>typeof window.release==='function'")
+                for p in pages:
+                    p.evaluate("()=>{window.gate=false;window.release()}")
+                for p in pages:
+                    p.evaluate("()=>window.job")
+            overlap()
+            gate("pair.devices",a.evaluate("lastBody.device.id")!=b.evaluate("lastBody.device.id"))
+            for p,tag in zip(pages,"AB"):
+                gate("pair.delivered."+tag,p.evaluate("ARST.Sync.allDelivered() && log.includes('inserted')"))
+                retry=post(p.evaluate("lastBody"))["acks"][0]
+                gate("pair.retry."+tag,retry["status"]=="same" and retry["match"])
+                p.evaluate("""async tag=>{
+                  const R=ARST.Repo,s=await R.session('m2-'+tag)
+                  await R.saveSession({...s,notes:'updated-'+tag},{expectRev:s._rev})
+                }""",tag)
+            overlap()
+            remote=post(None)
+            gate("pair.dedup",remote["active"]==remote["rows"]==2)
+            for p,tag in zip(pages,"AB"):
+                gate("pair.sequence."+tag,p.evaluate("log.join(',')==='inserted,updated' && ARST.Sync.allDelivered()") and live(p)[0]["rev"]==2)
+                gate("pair.author-child."+tag,any(all(v in row for v in
+                    ("m2-"+tag,"updated-"+tag,"Synth"+tag,"synthetic-child-"+tag)) for row in remote["data"]))
+            def toggle(flag):
+                a.evaluate("flag=>ARST.Repo.setDeleted('sessions','m2-A',flag,'session')",flag)
+                a.evaluate("ARST.Sync.run(true)")
+                r=post(None)
+                gate("pair.delete" if flag else "pair.undo",r["rows"]==2 and r["active"]==(1 if flag else 2) and
+                     any("m2-B" in row and "updated-B" in row and "نشطة" in row for row in r["data"]) and
+                     live(a)[0]["rev"]==(3 if flag else 4) and a.evaluate("ARST.Sync.allDelivered()"))
+            toggle(True)
+            toggle(False)
+        finally:
+            proc.terminate()
+
+
+if __name__=="__main__":
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
+        try:
+            test={"rotation":rotation,"pair":pair}[sys.argv[1]]
+            test(browser)
+            print("COMPLETE",test.__name__)
+        except Exception as e:
+            print("INCOMPLETE",type(e).__name__,[x.lineno for x in traceback.extract_tb(e.__traceback__) if x.filename==__file__])
+            sys.exit(1)
+        finally:
+            browser.close()

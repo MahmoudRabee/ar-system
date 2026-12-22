@@ -374,19 +374,20 @@ def encrypted(browser):
     check("E5.encrypted-local",b.evaluate("async()=> (await ARST.Repo.session('m2-session')).notes")== "synthetic local revision")
 
 
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
-    for test in (recovery,integrity,child,deletion,*([linked_ui]*10),encrypted):
-        try:
-            test(browser)
-            print("COMPLETE",test.__name__,flush=True)
-        except Exception as exc:
-            failures.append(test.__name__)
-            print("INCOMPLETE",test.__name__,type(exc).__name__,
-                  [x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename==__file__],flush=True)
-            if test in (deletion,linked_ui): break
-        finally:
-            for context in list(browser.contexts):
-                context.close()
-    browser.close()
-sys.exit(bool(failures))
+if __name__=="__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
+        for test in (recovery,integrity,child,deletion,*([linked_ui]*10),encrypted):
+            try:
+                test(browser)
+                print("COMPLETE",test.__name__,flush=True)
+            except Exception as exc:
+                failures.append(test.__name__)
+                print("INCOMPLETE",test.__name__,type(exc).__name__,
+                      [x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename==__file__],flush=True)
+                if test in (deletion,linked_ui): break
+            finally:
+                for context in list(browser.contexts):
+                    context.close()
+        browser.close()
+    sys.exit(bool(failures))
