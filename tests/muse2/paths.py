@@ -312,6 +312,7 @@ def linked_ui(browser):
             selector='[data-a="purgeSession"][data-id="m2-session"]'
             go(p,"trash",selector)
             expect(p.locator(selector)).to_be_enabled()
+            check("D6.pre-delete-single", len(live(p))==1 and bool(live(p)[0]["del"]))
             deleted=live(p)
             ids=p.evaluate("async()=> (await ARST.Backup.snapshots()).map(x=>x.id)")
             p.click(selector)
@@ -320,10 +321,21 @@ def linked_ui(browser):
             p.click(selector)
             button(p,0)
             p.wait_for_function("async()=>!(await ARST.DB.get('sessions','m2-session'))",timeout=8000)
+            expect(p.locator(selector)).to_have_count(0)
             copies=p.evaluate("""async ids=>(await ARST.DB.getAll('snapshots'))
               .filter(x=>!ids.includes(x.id)).map(x=>x.p.data.sessions)""",ids)
             print("OBSERVED D6 snapshot delta",len(copies),flush=True)
-            check("D6.confirmed-ui-safety",deleted in copies and live(p)==[] and post(None)["active"]==0)
+            check("D6.confirmed-ui-safety",deleted in copies)
+            check("D6.confirmed-ui-absent",live(p)==[])
+            check("D6.confirmed-ui-remote",post(None)=={"rows":1,"active":0})
+            evidence=p.evaluate("""async ids=>{
+                const {DB}=ARST
+                const events=(await DB.getAll('audit')).filter(e=>e.entityId==='m2-session'&&e.action==='purge')
+                const event=events[0]
+                if(events.length!==1||!event.confirmed||ids.includes(event.snapshot))return []
+                return (await DB.get('snapshots',event.snapshot))?.p?.data.sessions
+            }""",ids)
+            check("D6.audit-points-to-exact-before-image",evidence==deleted)
         finally:
             proc.terminate()
 
