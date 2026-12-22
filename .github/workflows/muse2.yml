@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [paths]
+        suite: [paths, integrity, regression, G01-G05, G06-G10, G11-G15, G16-G21]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -53,5 +53,41 @@ jobs:
           mkdir site
           cp App2/source/dist-trial/AR-Session-Tracker-TRIAL.html site/index.html
           sha256sum site/index.html App2/source/dist/AR-Session-Tracker.html App3/apps-script-c3/Code.gs
+      - name: CAS, archive and legacy identity
+        if: matrix.suite == 'integrity'
+        run: |
+          app=App2/source/dist/AR-Session-Tracker.html
+          python tests/test_integrity4.py "$app" cas.json >/dev/null 2>&1
+          python tests/test_legacy4.py "$app" legacy.json >/dev/null 2>&1
+          python tests/test_legacy_wire4.py "$app" wire.json >/dev/null 2>&1
+          python tests/test_recovery4.py "$app" archive.json >/dev/null 2>&1
+      - name: Prior contracts and simulator
+        if: matrix.suite == 'regression'
+        run: |
+          app=App2/source/dist/AR-Session-Tracker.html
+          node tests/c3/test_gas_c3.js App3/apps-script-c3 gas.json >/dev/null 2>&1
+          node -e "const r=require('./gas.json');if(r.total!==12||r.passed!==12)process.exit(1)"
+          python tests/check_trial.py >/dev/null 2>&1
+          python tests/test_batch2_boundaries.py site/index.html >/dev/null 2>&1
+          python tests/test_batch2_recovery.py "$app" recovery.json >/dev/null 2>&1
+          python tests/test_two_tabs.py "$app" >/dev/null 2>&1
+          python tests/test_delete_reconcile.py "$app" >/dev/null 2>&1
+          python tests/test_delete_ack.py "$app" >/dev/null 2>&1
+          python tests/test_trash_ui.py "$app" >/dev/null 2>&1
+          python tests/test_batch3.py "$app" p0.json >/dev/null 2>&1
+      - name: Status and browser shard
+        if: startsWith(matrix.suite, 'G')
+        env:
+          CASE_RANGE: ${{ matrix.suite }}
+        run: |
+          python - <<'PY'
+          import os, subprocess, sys
+          lo,hi=[int(s[1:]) for s in os.environ['CASE_RANGE'].split('-')]
+          subprocess.run([sys.executable,'-B','tests/run_c31_local.py',*[f'G{i:02}' for i in range(lo,hi+1)]],
+                         check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          print('Passed',os.environ['CASE_RANGE'])
+          PY
+
       - name: Verify D6 D7 E5 E6 E7 E8
+        if: matrix.suite == 'paths'
         run: python -B tests/muse2/paths.py

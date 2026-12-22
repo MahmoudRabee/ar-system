@@ -116,11 +116,11 @@ def divergent(browser):
     count(b, 0)
     edit(a, "incoming-synthetic")
     edit(b, "local-synthetic")
-    await_file = body(a)
-    inc, local = await_file["data"]["sessions"][0], live(b)[0]
+    incoming_file = body(a)
+    inc, local = incoming_file["data"]["sessions"][0], live(b)[0]
     check("E5.equal-revisions", inc["id"] == local["id"] == SID and
           inc["rev"] == local["rev"] == 2 and inc["p"]["notes"] != local["p"]["notes"])
-    before, after = merge(b, await_file)
+    before, after = merge(b, incoming_file)
     legacy = b.evaluate("""async()=> (await ARST.Repo.sessions())
         .some(x=>x.conflictOf==='m2-session')""")
     print("OBSERVED old E5 live conflictOf match", legacy, flush=True)
@@ -130,10 +130,12 @@ def divergent(browser):
     check("E5.first-counts", "للمراجعة 1" in before and "جديدة معزولة 1" in after)
     count(b, 1)
     check("E5.visible-one", b.locator("#view details bdi").all_text_contents().count(SID)==1)
-    before, after = merge(b, await_file)
+    before, after = merge(b, incoming_file)
     print("OBSERVED repeat preview includes one divergence", "للمراجعة 1" in before, flush=True)
     check("E5.repeat-zero-new", "جديدة معزولة 0" in after and holds(b)==q and live(b)==[local])
     count(b, 1)
+    # The preview counts input conflicts; the result counts new holds only.
+    check("E5.repeat-preview-divergence", "للمراجعة 1" in before)
     b.reload()
     count(b, 1)
     check("E5.reload", holds(b)==q and live(b)==[local])
@@ -169,6 +171,8 @@ def recovery(browser):
     p, q = divergent(browser)
     target = body(p)
     p.evaluate("""async()=>ARST.Repo.saveChild({id:'extra',name:'Synthetic extra'},{isNew:true})""")
+    p.evaluate("""async()=>ARST.Repo.saveSession({id:'extra-s',childId:'extra',
+        nonce:'m2-extra',date:ARST.U.today(),activities:[],notes:'local only'},{isNew:true})""")
     pre = state(p)
     upload(p, target)
     replace(p, True)
@@ -176,7 +180,7 @@ def recovery(browser):
     old = p.evaluate("async()=> (await ARST.Backup.snapshots()).map(x=>x.id)")
     upload(p, target)
     replace(p)
-    check("E6.replace-removes-extra", not p.evaluate("ARST.Repo.childList().some(c=>c.id==='extra')"))
+    check("E6.replace-removes-extra", len(live(p))==1 and not p.evaluate("ARST.Repo.childList().some(c=>c.id==='extra')"))
     snap = p.evaluate("""async ids=>(await ARST.Backup.snapshots()).find(
         x=>!ids.includes(x.id)&&x.reason==='قبل الاستعادة replace')?.id""", old)
     check("E6.new-safety-copy", bool(snap))
@@ -185,7 +189,7 @@ def recovery(browser):
     restored = body(p)
     original = json.loads(pre)
     check("E6.recover-before-image", all(restored["data"][k]==original[k]
-          for k in ("children","sessions","plans")) and len(original["children"])==2)
+          for k in ("children","sessions","plans")) and len(original["children"])==2 and len(original["sessions"])==2)
     check("E6.held-retained", len(q)==1 and holds(p)==q)
     count(p, 1)
 
@@ -268,9 +272,92 @@ def deletion(browser):
               if mode=="confirmed" else r["kept"] and r["blocked"]))
 
 
+
+def linked_ui(browser):
+    """One synthetic sheet, entirely in a local Node subprocess."""
+    import subprocess
+    from observe_sync import NODE
+    with subprocess.Popen(["node","-e",NODE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          encoding="utf8") as proc:
+        try:
+            def post(data):
+                proc.stdin.write(json.dumps(data)+"\n")
+                proc.stdin.flush()
+                return json.loads(proc.stdout.readline())
+            code=json.loads(proc.stdout.readline())
+            p=fresh(browser)
+            p.expose_function("mockPost",post)
+            empty=body(p)
+            p.evaluate("""async code=>{
+              const S=ARST.Sync
+              await S.pair(S.decode(code))
+              S.transport={post:(_,data)=>window.mockPost(data)}
+            }""",code)
+            seed(p)
+            p.evaluate("ARST.Sync.run(true)")
+            check("D6.remote-baseline", post(None)["active"]==1)
+            backup(p)
+            initial=state(p)
+            upload(p, empty)
+            title(p,"معاينة الاستعادة")
+            button(p,1)
+            title(p,"معاينة الاستبدال الكامل")
+            expect(p.locator("#modal")).to_contain_text("الاستبدال موقوف")
+            check("E6.linked-ui-block",p.locator("#modal .mbtns button").count()==1 and
+                  not p.locator("#mIn").count() and state(p)==initial and post(None)["active"]==1)
+            button(p,0)
+            p.evaluate("ARST.Repo.setDeleted('sessions','m2-session',true,'session')")
+            p.evaluate("ARST.Sync.run(true)")
+            check("D6.remote-confirmed",post(None)=={"rows":1,"active":0})
+            selector='[data-a="purgeSession"][data-id="m2-session"]'
+            go(p,"trash",selector)
+            expect(p.locator(selector)).to_be_enabled()
+            deleted=live(p)
+            ids=p.evaluate("async()=> (await ARST.Backup.snapshots()).map(x=>x.id)")
+            p.click(selector)
+            button(p,1)
+            check("D6.cancel",live(p)==deleted and len(deleted)==1)
+            p.click(selector)
+            button(p,0)
+            p.wait_for_function("async()=>!(await ARST.DB.get('sessions','m2-session'))",timeout=8000)
+            copies=p.evaluate("""async ids=>(await ARST.DB.getAll('snapshots'))
+              .filter(x=>!ids.includes(x.id)).map(x=>x.p.data.sessions)""",ids)
+            print("OBSERVED D6 snapshot delta",len(copies),flush=True)
+            check("D6.confirmed-ui-safety",deleted in copies and live(p)==[] and post(None)["active"]==0)
+        finally:
+            proc.terminate()
+
+
+def encrypted(browser):
+    p=fresh(browser)
+    seed(p)
+    edit(p,"synthetic remote revision")
+    inc=body(p)
+    b=fresh(browser)
+    b.evaluate("ARST.Sec.migrate({enabled:true,pass:crypto.randomUUID()})")
+    seed(b)
+    edit(b,"synthetic local revision")
+    # Keep the child identical so only the session diverges.
+    b.evaluate("""async f=>{
+      f.data.children=[]; f.counts.children=0; f.data.audit=[]; f.counts.audit=0
+      window.syntheticIncoming=await ARST.Backup.seal(f)
+    }""",inc)
+    f=b.evaluate("window.syntheticIncoming")
+    backup(b)
+    merge(b,f)
+    count(b,1)
+    held=holds(b)
+    protected=b.evaluate("""async()=>{
+      const rows=(await ARST.DB.getAll('audit')).filter(x=>x.entity==='quarantine')
+      return rows.length===1 && ARST.Codec.isEnc(rows[0].p.after)
+    }""")
+    check("E5.encrypted-at-rest",protected and len(held)==1 and held[0]["record"]==inc["data"]["sessions"][0])
+    check("E5.encrypted-local",b.evaluate("async()=> (await ARST.Repo.session('m2-session')).notes")== "synthetic local revision")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
-    for test in (recovery,integrity,child,deletion):
+    for test in (recovery,integrity,child,deletion,linked_ui,encrypted):
         try:
             test(browser)
             print("COMPLETE",test.__name__,flush=True)
