@@ -135,6 +135,7 @@ console.log(JSON.stringify(['SynthA','SynthB'].map(specialist=>
                 a.evaluate("flag=>ARST.Repo.setDeleted('sessions','m2-A',flag,'session')",flag)
                 a.evaluate("ARST.Sync.run(true)")
                 r=post(None)
+                print("TOGGLE",flag,r["rows"],r["active"],live(a)[0]["rev"],a.evaluate("({ack:log,state:ARST.Sync.state().k,running:ARST.Sync.running,delivered:ARST.Sync.allDelivered()})"),flush=True)
                 gate("pair.delete" if flag else "pair.undo",r["rows"]==2 and r["active"]==(1 if flag else 2) and
                      any("m2-B" in row and "updated-B" in row and "نشطة" in row for row in r["data"]) and
                      live(a)[0]["rev"]==(3 if flag else 4) and a.evaluate("ARST.Sync.allDelivered()"))

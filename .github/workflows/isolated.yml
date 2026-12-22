@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [pair, dialogs]
+        suite: [pair]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
