@@ -116,6 +116,7 @@ def divergent(browser):
     count(b, 0)
     edit(a, "incoming-synthetic")
     edit(b, "local-synthetic")
+    b.evaluate("""async()=>ARST.Repo.saveChild({id:'sentinel',name:'Synthetic sentinel'},{isNew:true})""")
     incoming_file = body(a)
     inc, local = incoming_file["data"]["sessions"][0], live(b)[0]
     check("E5.equal-revisions", inc["id"] == local["id"] == SID and
@@ -127,6 +128,7 @@ def divergent(browser):
     q = holds(b)
     check("E5.exact-incoming", len(q)==1 and q[0]["store"]=="sessions" and q[0]["record"]==inc)
     check("E5.only-local-live", not legacy and live(b)==[local])
+    check("E5.local-only-child-kept", b.evaluate("ARST.Repo.childList().some(c=>c.id==='sentinel')"))
     check("E5.first-counts", "للمراجعة 1" in before and "جديدة معزولة 1" in after)
     count(b, 1)
     check("E5.visible-one", b.locator("#view details bdi").all_text_contents().count(SID)==1)
@@ -189,7 +191,7 @@ def recovery(browser):
     restored = body(p)
     original = json.loads(pre)
     check("E6.recover-before-image", all(restored["data"][k]==original[k]
-          for k in ("children","sessions","plans")) and len(original["children"])==2 and len(original["sessions"])==2)
+          for k in ("children","sessions","plans")) and len(original["children"])==3 and len(original["sessions"])==2)
     check("E6.held-retained", len(q)==1 and holds(p)==q)
     count(p, 1)
 
@@ -318,6 +320,7 @@ def linked_ui(browser):
             p.click(selector)
             button(p,1)
             check("D6.cancel",live(p)==deleted and len(deleted)==1)
+            check("D6.no-snapshot-on-cancel",ids==p.evaluate("async()=> (await ARST.Backup.snapshots()).map(x=>x.id)"))
             p.click(selector)
             button(p,0)
             p.wait_for_function("async()=>!(await ARST.DB.get('sessions','m2-session'))",timeout=8000)
@@ -369,7 +372,7 @@ def encrypted(browser):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome",args=["--disable-background-networking"])
-    for test in (recovery,integrity,child,deletion,linked_ui,encrypted):
+    for test in (recovery,integrity,child,deletion,linked_ui,linked_ui,linked_ui,encrypted):
         try:
             test(browser)
             print("COMPLETE",test.__name__,flush=True)
