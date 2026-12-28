@@ -124,6 +124,19 @@ class ScreensTest(AppTest):
 
         self.looks(p, "form", check)
 
+    def test_card_for_unsaved_text(self):
+        for name, boxes in (("card-named", {"cfName": "طفل " + LONG[:96]}), ("card-unnamed", {"cfDx": LONG[:150]})):
+            p = self.open("#/childform/new")
+            self.fill(p, **boxes)
+            self.go(p, "#/")
+            self.go(p, "#/childform/new")
+
+            def check(width, where):
+                self.fits(p, where, (".cf-ask .cf-said", ".cf-ask .btn"))
+                self.tall_enough(p, where, ".cf-ask a, .cf-ask button")
+
+            self.looks(p, name, check)
+
     def test_theme_chosen_in_the_settings(self):
         """The other way to get a theme: pick it in the app, whatever the device says."""
         p = self.open()

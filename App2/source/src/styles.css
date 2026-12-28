@@ -220,6 +220,7 @@ ol.steps li{margin:4px 0}
 .cf-photo{display:flex;align-items:center;gap:14px;margin:10px 0 12px;flex-wrap:wrap}
 /* ملف الطفل: خانات النموذج */
 .cf-draft span{min-width:0;overflow-wrap:anywhere}
+.cf-said{overflow-wrap:anywhere}.cf-ask .back{display:inline-flex;align-items:center;min-height:44px}.cf-ask .btn{width:100%;min-height:48px;margin-top:8px;white-space:normal;text-align:center;overflow-wrap:anywhere}
 .cf-d .err{margin:0 0 9px;color:var(--r0)}
 .cf-was{padding:6px 10px;border:1px solid var(--w-bd);border-radius:10px;background:var(--w-bg);color:var(--w-fg);font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
 .cf-draft{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:10px 0;padding:8px 12px;border:1px solid var(--w-bd);border-radius:12px;background:var(--w-bg);color:var(--w-fg);font-weight:600}

@@ -381,18 +381,17 @@ Views.master=async(v)=>{const kids=Repo.childList();
 
 /* ---------------- بيانات الطفل ---------------- */
 Views.childform=async(v,[mode,id,part])=>{
+  const resume=ChildFile.resume;ChildFile.resume=false;
   const isNew=mode!=="edit",c0=isNew?{id:"ch-"+U.uuid(),name:"",dob:"",sex:"",label:"",notes:"",photo:"",aliases:[]}:Repo.children.get(id);
   if(!c0){v.innerHTML='<div class="card"><p>الطفل غير موجود.</p></div>';return}
+  const key=isNew?"new":c0.id,draft=ChildFile.drafts.get(key);
+  if(isNew&&draft&&!resume){UI.cf=null;v.innerHTML=ChildFile.askCard(draft.boxes);return}
   const c=Object.assign({},c0);UI.cf=c;
-  const key=isNew?"new":c.id,saved=f=>(ChildFile.field(c.file,f)||{}).v||"";
+  const saved=f=>(ChildFile.field(c.file,f)||{}).v||"";
   const date=(id,label,val)=>'<div class="cf-d"><label class="f">'+label+'<input id="'+id+'" type="date" value="'+E(val)+'" max="'+U.today()+'"></label></div>';
-  /* المسودة الجديدة ممكن تكون لطفل تاني، فلازم تقول اسمه. الاسم بيتثبت أول ما الكلام يرجع، علشان ما يتبدلش باسم اتكتب فوقه */
-  const draft=ChildFile.drafts.get(key);
-  if(draft&&isNew&&draft.name===undefined)draft.name=((draft.boxes.cfName||{}).v||"").trim();
-  const typedFor=draft&&draft.name||"";
   v.innerHTML='<div class="card" id="cfCard"><a class="back" href="'+(isNew?"#/":"#/child/"+encodeURIComponent(c.id))+'">→ رجوع</a><h1>'+(isNew?"طفل جديد":"بيانات "+E(c.name))+'</h1>'
    +'<div class="cf-photo"><span id="cfAv">'+UI.avatar(c,88)+'</span><div class="row"><label class="btn sm ghost filebtn">📷 صورة<input type="file" id="cfPhoto" accept="image/*"></label><button type="button" class="btn sm ghost" data-a="photoRm"'+(c.photo?'':' hidden')+'>إزالة الصورة</button></div></div>'
-   +(draft?'<div class="cf-draft" role="status"><span>ده اللي كتبته'+(typedFor?' عن «<bdi>'+E(typedFor)+'</bdi>»':'')+' ولسه ما اتحفظش.</span><button type="button" class="btn ghost" data-a="cfDrop" data-key="'+E(key)+'">امسحه</button></div>':'')
+   +(draft?'<div class="cf-draft" role="status"><span>ده اللي كتبته ولسه ما اتحفظش.</span><button type="button" class="btn ghost" data-a="cfDrop" data-key="'+E(key)+'">امسحه</button></div>':'')
    +'<p class="muted">الاسم بس هو اللي لازم. الباقي اختياري، وتقدر تكمّله بعدين.</p>'
    +'<div class="grid2"><label class="f wide">اسم الطفل *<input id="cfName" value="'+E(c.name)+'" maxlength="100" required></label>'+date("cfDob","تاريخ الميلاد",c.dob)+date("cfJoined","تاريخ الالتحاق بالمركز",saved("joined"))
    +ChildFile.area("cfDx","التشخيص",saved("dx"),150)
@@ -667,6 +666,7 @@ const Act={
   resizePhoto(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{const S=256,c=document.createElement("canvas");c.width=S;c.height=S;const x=c.getContext("2d"),s=Math.min(im.naturalWidth,im.naturalHeight);
       x.fillStyle="#fff";x.fillRect(0,0,S,S);x.drawImage(im,(im.naturalWidth-s)/2,(im.naturalHeight-s)/2,s,s,0,0,S,S);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",.85))};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("IMG"))};im.src=url})},
   photoRm(el){if(UI.cf){UI.cf.photo="";UI.$("#cfAv").innerHTML=UI.avatar(UI.cf,88);el.hidden=true}},
+  cfGo(){ChildFile.resume=true;UI.render()},
   cfDrop(el){ChildFile.drafts.delete(el.dataset.key);UI.render()},
   async saveChild(el){const c=UI.cf;if(!c)return;const g=id=>(UI.$(id)||{}).value||"";c.name=g("#cfName").trim();c.dob=g("#cfDob");c.sex=g("#cfSex");c.label=g("#cfLabel").trim();c.notes=g("#cfNotes");
     c.schedule={days:[...document.querySelectorAll("#cfDays input:checked")].map(x=>+x.value).sort(),time:g("#cfTime")};if(!c.schedule.days.length&&!c.schedule.time)delete c.schedule;

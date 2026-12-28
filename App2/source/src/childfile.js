@@ -134,7 +134,7 @@ const ChildFile={
     window.scrollBy(0,el.getBoundingClientRect().top-under-8)},
 
   /* ---------- كلام لسه ما اتحفظش: في الذاكرة بس، عمره ما يتكتب على الجهاز ---------- */
-  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها}}, name: اسم الطفل الجديد في السطر} */
+  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها}}} */
   /* سطر تحت خانة قيمتها المحفوظة اتغيّرت بعد ما الكلام اتكتب. aria-hidden علشان ما يدخلش في اسم الخانة، وبيتقري كوصف ليها */
   changed(box,saved){
     const shown=!saved?"":box.type==="date"?U.fmtDate(saved):box.tagName==="SELECT"?[...box.options].find(o=>o.value===saved).text:saved;
@@ -146,10 +146,8 @@ const ChildFile={
   keepDraft(card,key){
     const boxes=[...card.querySelectorAll("input:not([type=file]),textarea,select")].map(b=>[b.id||"day"+b.value,b]);
     const prop=b=>b.type==="checkbox"?"checked":"value",base=new Map(boxes.map(([k,b])=>[k,b[prop(b)]]));
-    const draft=this.drafts.get(key)||{},saved=draft.boxes||{},over=new Map(base),back={},restored=[];
-    let name=draft.name;
-    /* لو مفيش حاجة لسه ما اتحفظتش، الاسم المتثبت بيتنسي معاها */
-    const store=now=>{if(Object.keys(now).length)this.drafts.set(key,{boxes:now,name});else{this.drafts.delete(key);name=undefined}};
+    const store=now=>{if(Object.keys(now).length)this.drafts.set(key,{boxes:now});else this.drafts.delete(key)};
+    const saved=(this.drafts.get(key)||{}).boxes||{},over=new Map(base),back={},restored=[];
     for(const [k,b] of boxes){
       if(!(k in saved))continue;
       b[prop(b)]=saved[k].v;
@@ -164,6 +162,22 @@ const ChildFile={
       for(const [k,b] of boxes)if(!b.validity.badInput&&b[prop(b)]!==base.get(k))now[k]={v:b[prop(b)],over:over.get(k)};
       store(now)});
     return restored},
+
+  /* كلام الطفل الجديد ما بيرجعش لوحده، علشان ما يتحفظش في ملف طفل تاني: الكارت ده بيسأل بدل الفورم.
+     resume: المستخدم لسه دايس «كمّل»، والرسمة اللي بعدها بتستهلكها */
+  resume:false,
+  askCard(boxes){
+    const name=((boxes.cfName||{}).v||"").trim(),who="«<bdi>"+E(name)+"</bdi>»";
+    /* أول خانة كتابة فيها كلام، بترتيب الفورم. التاريخ والنوع والميعاد اختيارات مش كلام */
+    const [,first]=Object.entries(boxes).find(([k,x])=>!["cfDob","cfJoined","cfSex","cfTime"].includes(k)&&typeof x.v==="string"&&x.v.trim())||[];
+    const cut=first?Array.from(first.v.trim()):[];
+    const said=name?"فيه كلام كتبته عن "+who+" ولسه ما اتحفظش."
+      :first?"فيه كلام كتبته من غير اسم ولسه ما اتحفظش: «<bdi>"+E(cut.slice(0,60).join(""))+(cut.length>60?"…":"")+"</bdi>»"
+      :"فيه حاجات اخترتها من غير اسم ولسه ما اتحفظتش.";
+    const button=(a,text)=>'<button type="button" class="btn ghost" data-a="'+a+'" data-key="new"><span>'+text+'</span></button>';
+    return '<div class="card cf-ask"><a class="back" href="#/">→ رجوع</a><h1>طفل جديد</h1><p class="cf-said">'+said+'</p>'
+      +button("cfGo",name?"كمّل بيانات "+who:"كمّل اللي بدأته")+button("cfDrop","ابدأ طفل تاني")
+      +'<p class="muted small">لو بدأت طفل تاني، الكلام ده هيتمسح.</p></div>'},
 
   /* ---------- صفحة الطفل ---------- */
   FLOW:["next","prog","goals","graph","case","sessions"], /* ترتيب العمود الواحد */

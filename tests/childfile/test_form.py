@@ -96,6 +96,7 @@ class FormTest(AppTest):
         self.assertEqual((p.locator(".cf-draft").count(), p.input_value("#cfDx")), (0, ""))
         self.fill(p, cfRef="كلام القديم")
         self.leave_and_open(p, "#/childform/new")
+        p.click("[data-a=cfGo]")
         self.assertEqual((p.input_value("#cfDx"), p.input_value("#cfRef")), ("كلام الجديد", ""))
         self.leave_and_open(p, edit)
         self.assertEqual((p.input_value("#cfDx"), p.input_value("#cfRef")), ("", "كلام القديم"))
@@ -132,6 +133,7 @@ class FormTest(AppTest):
         lock = lambda: self.js(p, "()=>{ARST.UI.$('#view').innerHTML='';return ARST.UI.render()}")          # what the auto-lock does to the page
         for away in (leave, lock):
             away()
+            p.click("[data-a=cfGo]")
             self.assertEqual((p.input_value("#cfName"), p.input_value("#cfRef")), ("طفل تجربة", "كلام طويل"))
         p.click("[data-a=cfDrop]")
         self.assertEqual(p.input_value("#cfRef"), "")
@@ -145,31 +147,6 @@ class FormTest(AppTest):
     def leave_and_open(self, page, hash):
         self.go(page, "#/")
         self.go(page, hash)
-
-    def test_notice_names_the_child_it_was_typed_for(self):
-        name = "طفل <b>" + "ط" * 80          # code-like, and one very long word
-        p = self.open("#/childform/new")
-        self.fill(p, cfName=name, cfN2="ولادة الطفل الأول")
-        self.leave_and_open(p, "#/childform/new")
-        for _ in ("as opened", "after another name is typed over it"):
-            self.assertEqual(p.inner_text(".cf-draft span"), "ده اللي كتبته عن «%s» ولسه ما اتحفظش." % name)
-            self.assertEqual(p.inner_text(".cf-draft bdi"), name)
-            self.fill(p, cfName="طفل تاني")
-            self.leave_and_open(p, "#/childform/new")
-        self.assertEqual(self.js(p, "document.documentElement.scrollWidth-document.documentElement.clientWidth"), 0)
-        p.click("[data-a=cfDrop]")          # a fresh start takes the next name
-        self.fill(p, cfName="طفل تاني")
-        self.leave_and_open(p, "#/childform/new")
-        self.assertIn("«طفل تاني»", p.inner_text(".cf-draft span"))
-
-    def test_notice_stays_without_a_name_when_none_was_typed(self):
-        p = self.open("#/childform/new")
-        self.fill(p, cfRef="ملاحظة")
-        self.leave_and_open(p, "#/childform/new")
-        for _ in ("as opened", "after a name is typed"):
-            self.assertEqual(p.inner_text(".cf-draft span"), "ده اللي كتبته ولسه ما اتحفظش.")
-            self.fill(p, cfName="طفل تاني")
-            self.leave_and_open(p, "#/childform/new")
 
     def test_unsaved_text_stays_with_its_own_child(self):
         p = self.open()
@@ -285,6 +262,7 @@ class FormTest(AppTest):
         p.fill("#lkIn", password)
         self.assertEqual(p.locator("#cfRef").count(), 0)          # the form really left the page
         p.click("#lkGo")
+        p.click("[data-a=cfGo]")
         self.assertEqual(p.input_value("#cfRef"), "كلام قبل القفل")
 
     # ----- an offer on the child page opens the form at what it offers -----
