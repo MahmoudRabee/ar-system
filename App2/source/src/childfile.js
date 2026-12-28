@@ -134,8 +134,7 @@ const ChildFile={
     window.scrollBy(0,el.getBoundingClientRect().top-under-8)},
 
   /* ---------- كلام لسه ما اتحفظش: في الذاكرة بس، عمره ما يتكتب على الجهاز ---------- */
-  /* old = كلام كان موجود لما الاسم اتثبت ولسه ما اتكتبش فيه. same = مفتاح اسم المستخدم قال إنه لنفس الطفل */
-  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها, old}}, name: اسم الطفل الجديد في السطر, same} */
+  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها}}, name: اسم الطفل الجديد في السطر} */
   /* سطر تحت خانة قيمتها المحفوظة اتغيّرت بعد ما الكلام اتكتب. aria-hidden علشان ما يدخلش في اسم الخانة، وبيتقري كوصف ليها */
   changed(box,saved){
     const shown=!saved?"":box.type==="date"?U.fmtDate(saved):box.tagName==="SELECT"?[...box.options].find(o=>o.value===saved).text:saved;
@@ -143,38 +142,28 @@ const ChildFile={
     line.innerHTML=shown?'الخانة دي اتغيّرت في الملف بعد ما كتبت. المحفوظ دلوقتي: «<bdi>'+E(shown)+'</bdi>». لو حفظت، اللي كتبته هياخد مكانه.'
       :'الخانة دي اتغيّرت في الملف بعد ما كتبت، وبقت فاضية. لو حفظت، اللي كتبته هياخد مكانه.';
     box.closest("label").append(line);this.describe(box,line.id,true)},
-  /* card لسه مرسومة بالقيم المحفوظة. بيرجع الكلام اللي ما اتحفظش ويتابع التغيير.
-     restored: الخانات اللي رجّعها. ask/keep/drop: لسؤال «الكلام ده لنفس الطفل؟» */
+  /* card لسه مرسومة بالقيم المحفوظة. بيرجع الكلام اللي ما اتحفظش ويتابع التغيير، ويرجع الخانات اللي رجّعها */
   keepDraft(card,key){
     const boxes=[...card.querySelectorAll("input:not([type=file]),textarea,select")].map(b=>[b.id||"day"+b.value,b]);
     const prop=b=>b.type==="checkbox"?"checked":"value",base=new Map(boxes.map(([k,b])=>[k,b[prop(b)]]));
-    const draft=this.drafts.get(key)||{},saved=draft.boxes||{},over=new Map(base),back={},restored=[],old=new Set();
-    let name=draft.name,same=draft.same;
+    const draft=this.drafts.get(key)||{},saved=draft.boxes||{},over=new Map(base),back={},restored=[];
+    let name=draft.name;
     /* لو مفيش حاجة لسه ما اتحفظتش، الاسم المتثبت بيتنسي معاها */
-    const store=now=>{if(Object.keys(now).length)this.drafts.set(key,{boxes:now,name,same});else{this.drafts.delete(key);name=same=undefined}};
-    const entry=(k,v)=>({v,over:over.get(k),old:old.has(k)});
-    /* تاريخ نصه مكتوب قيمته فاضية: لو اتخزن هيرجع فاضي ويمسح المحفوظ */
-    const typedNow=()=>{const now={};for(const [k,b] of boxes)if(!b.validity.badInput&&b[prop(b)]!==base.get(k))now[k]=entry(k,b[prop(b)]);return now};
+    const store=now=>{if(Object.keys(now).length)this.drafts.set(key,{boxes:now,name});else{this.drafts.delete(key);name=undefined}};
     for(const [k,b] of boxes){
       if(!(k in saved))continue;
       b[prop(b)]=saved[k].v;
       if(b[prop(b)]===base.get(k))continue;
-      over.set(k,saved[k].over);if(saved[k].old)old.add(k);back[k]=entry(k,b[prop(b)]);restored.push(b);
+      over.set(k,saved[k].over);back[k]={v:b[prop(b)],over:saved[k].over};restored.push(b);
       if(saved[k].over!==base.get(k))this.changed(b,base.get(k))}
     store(back);
     card.addEventListener("input",e=>{
       if(e.target.hasAttribute("aria-invalid")||(e.target.type==="date"&&document.querySelector("#cfErr[data-both]")))this.clearError();
-      old.delete(e.target.id||"day"+e.target.value);
-      store(typedNow())});
-    return {restored,
-      /* الاسم اللي الكلام القديم اتكتب له، لو الحفظ بالاسم ده محتاج سؤال. غير كده "" */
-      ask(newName){const k=U.nameKey(newName);return name&&old.size&&k!==U.nameKey(name)&&k!==same?name:""},
-      keep(newName){same=U.nameKey(newName);store(typedNow())},
-      /* طفل تاني: الخانات القديمة بترجع فاضية، والباقي يفضل من غير اسم متثبت */
-      drop(){
-        for(const [k,b] of boxes)if(old.has(k))b[prop(b)]=base.get(k);
-        old.clear();name=same=undefined;store(typedNow());
-        const line=card.querySelector(".cf-draft");if(line)line.remove()}}},
+      const now={};
+      /* تاريخ نصه مكتوب قيمته فاضية: لو اتخزن هيرجع فاضي ويمسح المحفوظ */
+      for(const [k,b] of boxes)if(!b.validity.badInput&&b[prop(b)]!==base.get(k))now[k]={v:b[prop(b)],over:over.get(k)};
+      store(now)});
+    return restored},
 
   /* ---------- صفحة الطفل ---------- */
   FLOW:["next","prog","goals","graph","case","sessions"], /* ترتيب العمود الواحد */
