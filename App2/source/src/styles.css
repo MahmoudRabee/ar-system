@@ -374,5 +374,5 @@ details.exs{margin-top:4px;font-size:.85rem}details.exs summary{cursor:pointer;c
 /* (1.4.0) الأخصائيين والمراجعة والاختلاف مع الشيت */
 .card.who p{margin:3px 0}.syncs.warn{background:rgba(255,196,0,.12);border-radius:8px;padding:6px 8px}
 #staffCard .row{gap:6px;flex-wrap:wrap;margin-top:8px}#staffCard input{flex:1 1 180px}
-/* (1.4.0) شريط النسخة التجريبية */
-.chan-banner{position:sticky;top:0;z-index:999;background:#7a1f00;color:#fff;text-align:center;font-weight:700;padding:6px 10px;font-size:.9rem}
+/* (1.4.0) شريط النسخة التجريبية: فوق محتوى الصفحة (30) وتحت أي نافذة أو شاشة كاملة (60 فأعلى) */
+.chan-banner{position:sticky;top:0;z-index:50;background:#7a1f00;color:#fff;text-align:center;font-weight:700;padding:6px 10px;font-size:.9rem}
