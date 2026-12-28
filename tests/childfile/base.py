@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 URL = "https://childfile.test/"
 RELEASE = "App2/source/dist/AR-Session-Tracker.html"
+TRIAL = "App2/source/dist-trial/AR-Session-Tracker-TRIAL.html"
 SAMPLE = ROOT / "tests/lab/data/samples/sample-from-AR-Assessment.arplan"
 FONTS = {"fonts.googleapis.com", "fonts.gstatic.com"}   # the page already asks for these today
 DRAWN = "const v=document.querySelector('#view');return !!(window.ARST&&v&&v.firstElementChild&&!v.hasAttribute('aria-busy'))"
@@ -88,6 +89,14 @@ class AppTest(unittest.TestCase):
         page.goto(URL + hash)
         page.wait_for_function("()=>{%s}" % DRAWN)
         return page
+
+    def phone(self, html=None):
+        """A 360x740 page on the ordinary build, or on the build named."""
+        self.assertTrue(html is None or (ROOT / html).is_file(),
+                        "the trial copy isn't built. Run: AR_CHANNEL=trial .venv/Scripts/python App2/source/build.py")
+        p = self.open(html=html)
+        p.set_viewport_size({"width": 360, "height": 740})
+        return p
 
     def js(self, page, code, arg=None):
         return page.evaluate(code, arg)

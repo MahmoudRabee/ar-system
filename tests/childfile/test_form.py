@@ -1,6 +1,5 @@
 """The add / edit child form. Invented data only."""
-from base import DRAWN, ROOT, AppTest
-from test_trial import TRIAL
+from base import DRAWN, TRIAL, AppTest
 
 CHANGED = "الخانة دي اتغيّرت في الملف بعد ما كتبت. المحفوظ دلوقتي: «%s». لو حفظت، اللي كتبته هياخد مكانه."
 EMPTIED = "الخانة دي اتغيّرت في الملف بعد ما كتبت، وبقت فاضية. لو حفظت، اللي كتبته هياخد مكانه."
@@ -445,13 +444,6 @@ class FormTest(AppTest):
         self.assertTrue(over <= top and bottom <= under, "%s is at %d-%d, the visible part is %d-%d" % (selector, top, bottom, over, under))
 
     BUILDS = (("ordinary", None), ("trial", TRIAL))
-
-    def phone(self, html):
-        self.assertTrue(html is None or (ROOT / html).is_file(),
-                        "the trial copy isn't built. Run: AR_CHANNEL=trial .venv/Scripts/python App2/source/build.py")
-        p = self.open(html=html)
-        p.set_viewport_size({"width": 360, "height": 740})
-        return p
 
     def test_an_offer_opens_the_form_at_its_box(self):
         dx, joined = self.hand("تشخيص"), self.hand("2026-01-10")
