@@ -69,7 +69,7 @@ main{max-width:1000px;margin:0 auto;padding:14px 14px 24px;outline:none}
 .btn.big{min-height:52px;font-size:16.5px;padding:10px 24px}
 .btn.wide{width:100%;margin-top:8px}
 .btn.danger{border-color:var(--danger);background:var(--danger)}.btn.ghost.danger{background:transparent;color:var(--danger)}
-.btn:disabled{opacity:.55;cursor:wait}
+.btn:disabled{opacity:.55;cursor:wait}.btn[hidden]{display:none}
 .lnk{background:none;border:0;color:var(--accent);font:600 14px var(--fa);cursor:pointer;text-decoration:underline;padding:6px}
 .filebtn{position:relative;overflow:hidden}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}

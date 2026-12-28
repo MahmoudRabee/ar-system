@@ -1,6 +1,6 @@
 "use strict";
 /* =====================================================================================
-   AR Session Tracker — ملف الطفل: البيانات اللي الأخصائي بيكتبها
+   AR Session Tracker — ملف الطفل: البيانات اللي الأخصائي بيكتبها، وصفحة الطفل، ورسمة التقييم
    child.file = { <حقل>: {v, src:"hand", at, by:{id,name}|null} } — الحقل الفاضي من غير مفتاح
    ===================================================================================== */
 const ChildFile={
@@ -107,7 +107,9 @@ const ChildFile={
     for(const b of [dob,joined]){
       if(b.validity.badInput)return this.showError(b,"التاريخ مش كامل. اختار اليوم والشهر والسنة.");
       if(b.value>today)return this.showError(b,"التاريخ ده لسه ما جاش. اختار تاريخ النهارده أو قبله.")}
-    if(dob.value&&joined.value&&joined.value<dob.value)return this.showError(joined,"التاريخ ده قبل تاريخ ميلاد الطفل. راجع التاريخين.");
+    if(dob.value&&joined.value&&joined.value<dob.value){
+      this.showError(joined,"التاريخ ده قبل تاريخ ميلاد الطفل. راجع التاريخين.");
+      document.getElementById("cfErr").dataset.both="1";return false} /* الغلط بين تاريخين: تغيير أي واحد فيهم بيشيلها */
     return true},
   showError(box,text){
     const p=document.createElement("p");p.id="cfErr";p.className="err cf-err";p.setAttribute("role","alert");p.textContent=text;
@@ -148,7 +150,7 @@ const ChildFile={
       if(saved[k].over!==base.get(k))this.changed(b,base.get(k))}
     store(back);
     card.addEventListener("input",e=>{
-      if(e.target.hasAttribute("aria-invalid"))this.clearError();
+      if(e.target.hasAttribute("aria-invalid")||(e.target.type==="date"&&document.querySelector("#cfErr[data-both]")))this.clearError();
       const now={};
       /* تاريخ نصه مكتوب قيمته فاضية: لو اتخزن هيرجع فاضي ويمسح المحفوظ */
       for(const [k,b] of boxes)if(!b.validity.badInput&&b[prop(b)]!==base.get(k))now[k]={v:b[prop(b)],over:over.get(k)};
@@ -205,8 +207,9 @@ const ChildFile={
     const s=ss.find(x=>String(x.next||"").trim());if(!s)return "";
     const l=ss[0],why=l===s?"":l.attendance==="absent"?"، لأن آخر جلسة كانت غياب"
       :l.attendance==="excused"?"، لأن آخر جلسة كانت اعتذار":"، لأن آخر جلسة مش مكتوب فيها المطلوب";
+    const year=String(s.date).slice(0,4)===U.today().slice(0,4)?undefined:"numeric";
     return '<section class="card kf-sec" id="kf-next" aria-labelledby="kf-next-h"><h2 id="kf-next-h">المطلوب في الجلسة دي</h2>'
-      +'<p class="kf-big">'+E(s.next)+'</p><p>من جلسة '+E(U.fmtDay(s.date))+why+'.</p></section>'},
+      +'<p class="kf-big">'+E(s.next)+'</p><p>من جلسة '+E(U.fmtDate(s.date,{weekday:"long",day:"numeric",month:"long",year}))+why+'.</p></section>'},
 
   goals(c,plan){
     const href="#/child/"+encodeURIComponent(c.id)+"/plan";

@@ -48,6 +48,28 @@ class FormTest(AppTest):
             self.assertIn(words, p.inner_text(".cf-err"))
             self.assertEqual(self.js(p, "ARST.Repo.childList().length"), 0)
 
+    def test_order_message_goes_when_either_date_changes(self):
+        for box, value in (("cfDob", "2018-01-01"), ("cfJoined", "2021-01-01")):
+            p = self.open("#/childform/new", now="2026-12-28T10:00:00")
+            self.fill(p, cfName="طفل تجربة", cfDob="2020-01-01", cfJoined="2019-01-01")
+            p.click("[data-a=saveChild]")
+            p.fill("#cfDx", "تشخيص")          # another box leaves it there
+            self.assertIn("قبل تاريخ ميلاد", p.inner_text(".cf-err"))
+            p.fill("#" + box, value)
+            self.assertEqual(p.locator(".cf-err").count(), 0, box)
+            self.assertEqual(p.locator("#cfCard [aria-invalid], #cfJoined[aria-describedby]").count(), 0, box)
+
+    def test_remove_photo_shows_only_with_a_photo(self):
+        photo = ("data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==")
+        p = self.open("#/childform/new")
+        remove = p.locator("[data-a=photoRm]")
+        self.assertFalse(remove.is_visible())
+        cid = self.child(p, name="طفل تجربة", photo=photo)
+        self.go(p, "#/childform/edit/" + cid)
+        self.assertTrue(remove.is_visible())
+        remove.click()
+        self.assertFalse(remove.is_visible())
+
     def test_half_typed_date_is_refused(self):          # Review Focus 2
         p = self.open("#/childform/new")
         self.fill(p, cfName="طفل تجربة")

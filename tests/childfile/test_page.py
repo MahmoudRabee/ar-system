@@ -37,6 +37,13 @@ class PageTest(AppTest):
             day = self.js(p, "d=>ARST.U.fmtDay(d)", "2026-12-27" if "next" in latest else "2026-12-20")
             self.assertEqual(p.inner_text("#kf-next p:last-child"), "من جلسة %s%s." % (day, why))
 
+    def test_needed_today_from_another_year_says_the_year(self):
+        p = self.open(now="2026-12-28T10:00:00")
+        cid = self.child(p, name="طفل تجربة")
+        self.session(p, cid, date="2025-01-05", next="تمرين قديم")
+        self.go(p, "#/child/" + cid)
+        self.assertEqual(p.inner_text("#kf-next p:last-child"), "من جلسة الأحد، 5 يناير 2025.")
+
     def test_joining_date_in_words(self):
         p = self.open(now="2026-12-28T10:00:00")
         cid = self.child(p, name="طفل تجربة")
