@@ -146,6 +146,9 @@ const ChildFile={
     if(!/^0 /.test(age))return "من "+age.replace("سنتان","سنتين").replace("شهران","شهرين");
     return "من "+(n===1?"يوم":n===2?"يومين":n<=10?n+" أيام":n+" يوم")},
 
+  /* سطر "الكلام ده جاي منين" */
+  source(x,word){return '<p class="muted small kf-src src">'+E(this.sourceText(x,word))+'</p>'},
+
   who(c,plan){
     const id=encodeURIComponent(c.id),file=c.file||{},a=plan&&plan.assessment,sch=c.schedule||{};
     const days=UI.WEEK.filter(([d])=>(sch.days||[]).includes(d)).map(x=>x[1]).join("، ");
@@ -157,15 +160,14 @@ const ChildFile={
     if(file.joined){const s=this.since(file.joined.v);
       facts.push({t:"الالتحاق بالمركز",v:E(U.fmtDate(file.joined.v))+(s?' <span class="nowrap">('+E(s)+')</span>':''),x:file.joined})}
     const one=facts.length&&this.oneSource(facts.map(f=>f.x));
-    const source=(x,word)=>'<p class="muted small kf-src">'+E(this.sourceText(x,word))+'</p>';
     const offer=!file.dx&&!file.joined?"＋ ضيف التشخيص وتاريخ الالتحاق بالمركز":!file.dx?"＋ ضيف التشخيص"
       :!file.joined?"＋ ضيف تاريخ الالتحاق بالمركز":"عدّل بيانات الطفل";
     return '<section class="card ch-head" id="kf-who">'+UI.avatar(c,72)+'<div class="ch-t"><h1>'+E(c.name)
       +(Dups.similarIds().has(c.id)?' <small class="kcode muted" dir="ltr">'+E(U.shortCode(c.id))+'</small>':'')+'</h1>'
       +'<p>'+E([U.age(c.dob),c.dob?U.fmtDate(c.dob):"",c.sex==="f"?"أنثى":c.sex==="m"?"ذكر":"",c.label].filter(Boolean).join(" · "))+'</p>'
       +(when?'<p>'+E(when)+'</p>':'')+'<p class="small">'+E(kind)+'</p></div>'
-      +(facts.length?'<div class="kf-facts"><dl>'+facts.map(f=>'<div><dt>'+f.t+'</dt><dd>'+f.v+'</dd>'+(one?'':'<dd class="kf-own">'+source(f.x)+'</dd>')+'</div>').join("")+'</dl>'
-        +(one?source(facts[0].x,facts.length>1?"مكتوبين":"مكتوب"):'')+'</div>':'')
+      +(facts.length?'<div class="kf-facts"><dl>'+facts.map(f=>'<div><dt>'+f.t+'</dt><dd>'+f.v+'</dd>'+(one?'':'<dd class="kf-own">'+this.source(f.x)+'</dd>')+'</div>').join("")+'</dl>'
+        +(one?this.source(facts[0].x,facts.length>1?"مكتوبين":"مكتوب"):'')+'</div>':'')
       +'<div class="ch-a"><a class="btn ghost" href="#/childform/edit/'+id+'">'+offer+'</a><button type="button" class="btn ghost" data-a="reportsMenu" data-id="'+E(c.id)+'">📄 التقارير</button></div></section>'},
 
   /* أول جلسة (من الأحدث) مكتوب فيها المطلوب */
@@ -227,6 +229,29 @@ const ChildFile={
     return this.section("kf-graph",title,date?"بتاريخ "+E(date):"",senses?'<div class="card kf-chart">'+this.graph(senses)+'</div>'
       :'<div class="card kf-rows">'+this.row("#/child/"+encodeURIComponent(c.id)+"/plan","نتيجة التقييم موجودة في صفحة الخطة.")+'</div>')},
 
+  /* سبب الإحالة والشاشات ظاهرين، والباقي مطوي. ملاحظات الطفل القديمة من غير مصدر: البرنامج ما سجلش جت منين */
+  caseStudy(c,plan){
+    const title="دراسة الحالة والتعرض للشاشات",facts=this.facts(c,plan),old=String(c.notes||"").trim();
+    const add=text=>'<a class="btn ghost" href="#/childform/edit/'+encodeURIComponent(c.id)+'/case">'+text+'</a>';
+    if(!facts.length&&!old)return this.section("kf-case",title,"",
+      '<div class="card"><p>مفيش دراسة حالة مكتوبة، والتعرض للشاشات مش متسجل.</p>'+add("＋ ضيف دراسة الحالة")+'</div>');
+    /* سطر مصدر واحد للقسم كله، بس لو مفيش ملاحظات قديمة ممكن يتفهم إنه بتاعها */
+    const one=facts.length&&!old&&this.oneSource(facts),from=x=>one?'':this.source(x);
+    const typed=s=>'<p class="kf-typed">'+E(s)+'</p>';
+    const block=(f,label,body)=>'<div data-note="'+f+'"><h3>'+label+'</h3>'+body+'</div>';
+    /* خانة واحدة لكل معلومة، ولو ليها قيمتين فقيمة التقييم الأول */
+    const note=([f,label])=>{const values=facts.filter(x=>x.f===f);
+      return values.length?block(f,label,values.map(x=>'<div>'+typed(x.v)+from(x)+'</div>').join("")):''};
+    const screens=x=>{
+      if(!x)return '<p>مش متسجل.</p>'+add("＋ سجّل التعرض للشاشات");
+      const on=this.SCREENS.filter(([f])=>x.v[f]).map(([,label])=>'<bdi>'+label+'</bdi>').join("، ");
+      return (on?'<p><b>'+on+'</b></p>':'')+(x.v.note?typed(x.v.note):'')+from(x)};
+    const [ref,...others]=this.NOTES,rest=others.map(note).filter(Boolean);
+    if(old)rest.push(block("old","ملاحظات عن الطفل",typed(old)));
+    return this.section("kf-case",title,one?this.source(facts[0],"مكتوبة"):"",
+      '<div class="card kf-rows">'+note(ref)+block("scr","التعرض للشاشات",screens(facts.find(x=>x.f==="scr")))+'</div>'
+      +(rest.length?this.fold("case","باقي دراسة الحالة ("+rest.length+")",'<div class="card kf-rows">'+rest.join("")+'</div>'):''))},
+
   sessions(c,ss,D){
     const title="آخر الجلسات";
     if(!ss.length)return this.section("kf-sessions",title,"",'<p class="card">لسه ما اتسجلتش جلسات للطفل ده.</p>');
@@ -242,7 +267,7 @@ const ChildFile={
       +(inbox.length?'<div class="bn"><span>📥 فيه '+inbox.length+' إصدار وارد للخطة لم يُفعّل.</span><a class="btn sm" href="#/child/'+id+'/plan">مراجعة</a></div>':'')
       +'<div class="kf-body">'+this.next(ss)
       +'<section class="kf-sec" id="kf-prog">'+'<div class="card kf-rows">'+this.row("#/child/"+id+"/progress","أرقام التقدم","الحضور، وتقدم كل هدف، والأنشطة")+'</div></section>'
-      +this.goals(c,plan)+this.assessment(c,plan)+this.sessions(c,ss,Domains.of(plan))
+      +this.goals(c,plan)+this.assessment(c,plan)+this.caseStudy(c,plan)+this.sessions(c,ss,Domains.of(plan))
       +'</div><a class="btn big" id="kf-new" href="#/session/new/'+id+'">＋ جلسة جديدة</a></div>';
     this.columns(v,matchMedia(this.WIDE).matches);
     if(typeof Sync!=="undefined")Sync.paint()},
