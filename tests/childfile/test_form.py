@@ -86,3 +86,67 @@ class FormTest(AppTest):
         p = self.open("#/childform/new")
         for i in ("cfDx", "cfRef", "cfN1", "cfN2", "cfN3", "cfOther", "cfScr"):
             self.assertEqual(p.locator("#%s + .vmic" % i).count(), 1, i)
+
+    def leave_and_open(self, page, hash):
+        self.go(page, "#/")
+        self.go(page, hash)
+
+    def test_notice_names_the_child_it_was_typed_for(self):
+        name = "طفل <b>" + "ط" * 80          # code-like, and one very long word
+        p = self.open("#/childform/new")
+        self.fill(p, cfRef="ملاحظة")
+        self.leave_and_open(p, "#/childform/new")
+        self.assertEqual(p.inner_text(".cf-draft span"), "ده اللي كتبته ولسه ما اتحفظش.")          # no name typed
+        self.fill(p, cfName=name)
+        self.leave_and_open(p, "#/childform/new")
+        for _ in ("as opened", "after another name is typed"):
+            self.assertEqual(p.inner_text(".cf-draft span"), "ده اللي كتبته عن «%s» ولسه ما اتحفظش." % name)
+            self.assertEqual(p.inner_text(".cf-draft bdi"), name)
+            self.fill(p, cfName="طفل تاني")
+        self.assertEqual(self.js(p, "document.documentElement.scrollWidth-document.documentElement.clientWidth"), 0)
+
+    def test_unsaved_text_stays_with_its_own_child(self):
+        p = self.open()
+        a, b = ("#/childform/edit/" + self.child(p, name=n) for n in ("طفل أول", "ولد تاني"))
+        self.go(p, a)
+        self.fill(p, cfDx="كلام الأول")
+        self.leave_and_open(p, b)
+        self.assertEqual((p.locator(".cf-draft").count(), p.input_value("#cfDx")), (0, ""))
+        self.leave_and_open(p, a)
+        self.assertEqual((p.locator(".cf-draft").count(), p.input_value("#cfDx")), (1, "كلام الأول"))
+
+    def test_saving_clears_the_unsaved_text(self):
+        p = self.open("#/childform/new")
+        self.fill(p, cfName="طفل تجربة", cfRef="إحالة")
+        cid = self.save(p)
+        self.go(p, "#/childform/new")
+        self.assertEqual((p.locator(".cf-draft").count(), p.input_value("#cfName"), p.input_value("#cfRef")), (0, "", ""))
+        self.go(p, "#/childform/edit/" + cid)
+        self.fill(p, cfDx="تشخيص")
+        self.save(p)
+        self.go(p, "#/childform/edit/" + cid)
+        self.assertEqual(p.locator(".cf-draft").count(), 0)
+
+    def test_changing_only_the_name_leaves_the_file_alone(self):
+        p = self.open()
+        cid = self.sample(p)          # its assessment has a referral and notes of its own
+        self.put_file(p, cid, {"ref": self.hand("إحالة بالإيد"), "dx": self.hand("تشخيص"),
+                               "scr": self.hand({"tv": True, "mob": False, "pc": True, "note": "ساعة"})})
+        before = self.stored(p, cid)["file"]
+        self.go(p, "#/childform/edit/" + cid)
+        self.fill(p, cfName="اسم جديد (وهمي)")
+        self.save(p)
+        after = self.stored(p, cid)
+        self.assertEqual((after["name"], after["file"]), ("اسم جديد (وهمي)", before))
+
+    def test_unsaved_text_survives_the_password_lock(self):
+        password = "test-only-password"
+        p = self.open()
+        self.js(p, "async pass=>{await ARST.Sec.migrate({enabled:true,pass})}", password)
+        self.go(p, "#/childform/new")
+        self.fill(p, cfRef="كلام قبل القفل")
+        self.js(p, "()=>{ARST.Idle.lockNow()}")          # not awaited: it waits for the password
+        p.fill("#lkIn", password)
+        self.assertEqual(p.locator("#cfRef").count(), 0)          # the form really left the page
+        p.click("#lkGo")
+        self.assertEqual(p.input_value("#cfRef"), "كلام قبل القفل")

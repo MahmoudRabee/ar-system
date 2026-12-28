@@ -386,9 +386,10 @@ Views.childform=async(v,[mode,id,part])=>{
   const c=Object.assign({},c0);UI.cf=c;
   const key=isNew?"new":c.id,file=c.file||{},saved=f=>file[f]&&file[f].v||"";
   const date=(id,label,val)=>'<div class="cf-d"><label class="f">'+label+'<input id="'+id+'" type="date" value="'+E(val)+'" max="'+U.today()+'"></label></div>';
+  const typedFor=isNew?((ChildFile.drafts.get(key)||{}).cfName||"").trim():""; /* المسودة الجديدة ممكن تكون لطفل تاني، فلازم تقول اسمه */
   v.innerHTML='<div class="card" id="cfCard"><a class="back" href="'+(isNew?"#/":"#/child/"+encodeURIComponent(c.id))+'">→ رجوع</a><h1>'+(isNew?"طفل جديد":"بيانات "+E(c.name))+'</h1>'
    +'<div class="cf-photo"><span id="cfAv">'+UI.avatar(c,88)+'</span><div class="row"><label class="btn sm ghost filebtn">📷 صورة<input type="file" id="cfPhoto" accept="image/*"></label><button type="button" class="btn sm ghost" data-a="photoRm"'+(c.photo?'':' hidden')+'>إزالة الصورة</button></div></div>'
-   +(ChildFile.drafts.has(key)?'<div class="cf-draft" role="status"><span>ده اللي كتبته ولسه ما اتحفظش.</span><button type="button" class="btn ghost" data-a="cfDrop" data-key="'+E(key)+'">امسحه</button></div>':'')
+   +(ChildFile.drafts.has(key)?'<div class="cf-draft" role="status"><span>ده اللي كتبته'+(typedFor?' عن «<bdi>'+E(typedFor)+'</bdi>»':'')+' ولسه ما اتحفظش.</span><button type="button" class="btn ghost" data-a="cfDrop" data-key="'+E(key)+'">امسحه</button></div>':'')
    +'<p class="muted">الاسم بس هو اللي لازم. الباقي اختياري، وتقدر تكمّله بعدين.</p>'
    +'<div class="grid2"><label class="f wide">اسم الطفل *<input id="cfName" value="'+E(c.name)+'" maxlength="100" required></label>'+date("cfDob","تاريخ الميلاد",c.dob)+date("cfJoined","تاريخ الالتحاق بالمركز",saved("joined"))
    +ChildFile.area("cfDx","التشخيص",saved("dx"),150)

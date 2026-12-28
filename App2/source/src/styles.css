@@ -219,6 +219,7 @@ ol.steps li{margin:4px 0}
 .ab-sig{display:flex;flex-direction:column;align-items:center;gap:4px;margin:14px 0 6px}.ab-sig img{height:70px;width:auto}.ab-sig p{text-align:center;font-family:var(--fl)}
 .cf-photo{display:flex;align-items:center;gap:14px;margin:10px 0 12px;flex-wrap:wrap}
 /* ملف الطفل: خانات النموذج */
+.cf-draft span{min-width:0;overflow-wrap:anywhere}
 .cf-d .err{margin:0 0 9px;color:var(--r0)}
 .cf-draft{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:10px 0;padding:8px 12px;border:1px solid var(--w-bd);border-radius:12px;background:var(--w-bg);color:var(--w-fg);font-weight:600}
 #cfCard .vmic{width:40px;height:40px}
