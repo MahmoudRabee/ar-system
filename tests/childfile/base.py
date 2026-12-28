@@ -49,8 +49,15 @@ class AppTest(unittest.TestCase):
     def tearDown(self):
         for ctx in self._contexts:
             ctx.close()
-        self.assertEqual(self._errors, [], "page errors")
+        self.assertEqual(self._errors, [], "page and console errors")
         self.assertEqual(self._outgoing, [], "outgoing requests")
+
+    def _console(self, msg):
+        """The app catches its own errors and only logs them. A blocked font is the one expected error."""
+        url = msg.location.get("url", "")
+        font = urlsplit(url).hostname in FONTS and msg.text.startswith("Failed to load resource")
+        if msg.type == "error" and not font:
+            self._errors.append("console: %s %s" % (msg.text, url))
 
     def _block(self, route):
         if urlsplit(route.request.url).hostname not in FONTS:
@@ -67,6 +74,7 @@ class AppTest(unittest.TestCase):
         page = ctx.new_page()
         page.set_default_timeout(10000)
         page.on("pageerror", lambda e: self._errors.append(str(e)))
+        page.on("console", self._console)
 
         def serve(route):
             if route.request.url.split("#")[0] == URL:
@@ -91,22 +99,25 @@ class AppTest(unittest.TestCase):
 
     def sample(self, page, change=None):
         """Import the sample plan; a changed copy becomes the child's new active plan."""
-        text = SAMPLE.read_text(encoding="utf-8")
+        text, changed = SAMPLE.read_text(encoding="utf-8"), []
         if change:
             data = json.loads(text)
             change(data)
+            changed = [i for i, (old, new) in enumerate(zip(json.loads(text)["items"], data["items"])) if old != new]
             data.pop("integrity", None)
             for item in data["items"]:
                 item["plan"].pop("contentHash", None)
             text = json.dumps(data, ensure_ascii=False)
-        return self.js(page, """async t=>{const {Importers,ImportApply,Repo}=ARST;
+        return self.js(page, """async([t,changed])=>{const {Importers,ImportApply,Repo}=ARST;
             const res=await Importers.read(new File([t],'sample.arplan'));
             const rows=await ImportApply.analyze(res);
+            if(changed.some(i=>rows[i].planState==='same'))throw new Error('sample: the app sees the changed plan as the same one, so nothing would be imported. '
+              +'Its hash ignores assessment.referral and assessment.observations: also change a goal, an activity or assessment.results.');
             for(const r of rows)if(r.planState==='changed'||r.planState==='weaker'){r.planAction='activate';r.planTouched=true}
             await ImportApply.apply(rows,res);
             const id=Repo.findChild(res.items[0].child.id).id;
             if(Repo.activePlan.get(id).plan.contentHash!==rows[0].it.plan.contentHash)throw new Error('the sample plan is not the active one');
-            return id}""", text)
+            return id}""", [text, changed])
 
     def session(self, page, child_id, **fields):
         return self.js(page, """async([childId,f])=>{const {Repo,U}=ARST,id='s-'+U.uuid();

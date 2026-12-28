@@ -50,6 +50,28 @@ class SampleHelperTest(AppTest):          # later tests rely on a second import 
         got = self.js(p, "id=>{const a=ARST.Repo.activePlan.get(id);return [a.rec.localRev,a.plan.goals.length,a.plan.assessment.referral]}", cid)
         self.assertEqual(got, [2, 1, "سبب تاني"])
 
+    def test_a_change_the_app_cannot_see_is_refused(self):
+        p = self.open()
+
+        def referral(d):
+            d["items"][0]["plan"]["assessment"]["referral"] = "سبب تاني"
+
+        def again(d):
+            d["items"][0]["plan"]["assessment"]["referral"] = "سبب تالت"
+
+        cid = self.sample(p, referral)          # a first import takes it
+        with self.assertRaisesRegex(Exception, "change a goal"):
+            self.sample(p, again)
+        self.assertEqual(self.js(p, "id=>ARST.Repo.activePlan.get(id).plan.assessment.referral", cid), "سبب تاني")
+
+    def test_a_view_that_throws_fails_the_test(self):
+        p = self.open()
+        self.js(p, "()=>{ARST.Views.boom=async()=>{throw new Error('boom')}}")
+        self.go(p, "#/boom")
+        with self.assertRaisesRegex(AssertionError, "boom"):
+            self.tearDown()
+        self.setUp()          # the error was expected: leave nothing for the real tearDown
+
 
 if __name__ == "__main__":
     unittest.main()
