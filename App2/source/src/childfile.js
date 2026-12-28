@@ -6,6 +6,9 @@
 const ChildFile={
   NOTES:[["ref","سبب الإحالة"],["n1","مشاكل أثناء الحمل"],["n2","مشاكل أثناء الولادة"],["n3","مشاكل بعد الولادة"],["note","ملاحظات أخرى"]],
   SCREENS:[["tv","TV"],["mob","موبايل / تابلت"],["pc","لابتوب / كمبيوتر"]],
+  /* الحواس بترتيب وأسماء برنامج التقييم، مش بترتيب وأسماء ملف الخطة */
+  SENSES:[["auditory","سمعية"],["visual","بصرية"],["tactile","لمسية"],["tactile-contact","تلامسية"],["proprioceptive","الحس العميق"],
+    ["vestibular","دهليزية"],["muscular","عضلية"],["gustatory","تذوقية"],["olfactory","شمية"],["interoceptive","حشوية"]],
 
   /* قيمة الخانة زي ما هتتحفظ (null = فاضية). scr = {tv,mob,pc,note}، والباقي نص */
   value(f,x){
@@ -184,6 +187,46 @@ const ChildFile={
       +'<div class="card kf-rows">'+(plan.goals.length?'':'<p>الخطة مفيهاش أهداف مكتوبة لسه.</p>')
       +this.row(href,"الخطة كاملة","الأنشطة، وتوصيات البيت، وتعديل الخطة")+'</div>')},
 
+  /* [{n,over,under}] للعشر حواس، أو null لو حاسة ناقصة أو رقم مش رقم: مفيش نص رسم */
+  senses(results){
+    if(!Array.isArray(results))return null;
+    const ok=v=>Number.isFinite(v)&&v>=0,out=[];
+    for(const [key,n] of this.SENSES){
+      const r=results.find(x=>x&&x.key===key);
+      if(!r||!ok(r.hyper)||!ok(r.hypo))return null;
+      out.push({n,over:r.hyper,under:r.hypo})}
+    return out},
+
+  /* رسمة برنامج التقييم على مقاس الموبايل: الوحدة هنا بكسل تقريباً على شاشة 360. الألوان ثابتة لأن الكارت أبيض دايماً */
+  graph(senses){
+    const W=310,L=22,R=26,T=34,P=200,H=T+P+84,y0=T+P/2,slot=(W-L-R)/10;
+    const max=Math.max(10,Math.ceil(Math.max(1,...senses.flatMap(s=>[s.over,s.under]))/10)*10),sc=P/2/max;
+    let g='<text x="'+(W-R)+'" y="16" font-size="14" font-weight="700" fill="#053A62" text-anchor="end">ملخص البروفايل</text>';
+    for(let i=0;i<10;i+=2)g+='<rect x="'+(W-R-slot*(i+1))+'" y="'+T+'" width="'+slot+'" height="'+P+'" fill="#f1f5fa"/>'; /* أنهي أعمدة تبع أنهي اسم */
+    for(const v of [-max,-max/2,0,max/2,max]){const y=y0-v*sc;
+      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="'+(v?'#cbd5e1':'#475569')+'" stroke-width="'+(v?1:1.5)+'"/>'
+        +'<text x="'+(W-R+5)+'" y="'+(y+4)+'" font-size="11.5" fill="#475569">'+v+'</text>'}
+    senses.forEach(({n,over,under},i)=>{
+      const cx=W-R-slot*(i+.5),ly=T+P+20;
+      if(over)g+='<rect data-over="'+over+'" x="'+(cx-8.5)+'" y="'+(y0-over*sc)+'" width="8" height="'+over*sc+'" fill="#1F5A9E" stroke="#022C4D" stroke-width=".5"/>'
+        +'<text x="'+(cx-4.5)+'" y="'+(y0-over*sc-4)+'" font-size="12" font-weight="600" fill="#022C4D" text-anchor="middle">'+over+'</text>';
+      if(under)g+='<rect data-under="'+under+'" x="'+(cx+.5)+'" y="'+y0+'" width="8" height="'+under*sc+'" fill="#A4C306" stroke="#6F8A00" stroke-width=".75"/>'
+        +'<text x="'+(cx+4.5)+'" y="'+(y0+under*sc+12)+'" font-size="12" font-weight="600" fill="#3F4F00" text-anchor="middle">'+under+'</text>';
+      g+='<text x="'+(cx+4)+'" y="'+ly+'" font-size="12" fill="#16213e" text-anchor="end" transform="rotate(-32 '+(cx+4)+' '+ly+')">'+n+'</text>'});
+    const key=(x,c,s,w)=>'<rect x="'+x+'" y="'+(H-13)+'" width="11" height="11" fill="'+c+'" stroke="'+s+'" stroke-width=".75"/>'
+      +'<text x="'+(x-5)+'" y="'+(H-3)+'" font-size="12" fill="#334155" text-anchor="end">'+w+'</text>';
+    g=g.replace(/<text /g,'<text paint-order="stroke" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" ');
+    g+=key(W/2+62,'#1F5A9E','#022C4D','فرط (لفوق)')+key(W/2-24,'#A4C306','#6F8A00','نقص (لتحت)');
+    return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="رسم ملخص البروفايل لعشر حواس، والأرقام مكتوبة بعده">'+g+'</svg>'
+      +'<ul class="kf-sr" id="kf-graph-text">'+senses.map(s=>'<li>'+s.n+': فرط '+s.over+'، نقص '+s.under+'</li>').join("")+'</ul>'},
+
+  assessment(c,plan){
+    const title="نتيجة التقييم",a=plan&&plan.assessment;
+    if(!a)return this.section("kf-graph",title,"",'<p class="card">مفيش تقييم للطفل ده لسه. الرسم هيظهر هنا لما يتربط بتقييم.</p>');
+    const date=this.shownDate({at:a.date}),senses=this.senses(a.results);
+    return this.section("kf-graph",title,date?"بتاريخ "+E(date):"",senses?'<div class="card kf-chart">'+this.graph(senses)+'</div>'
+      :'<div class="card kf-rows">'+this.row("#/child/"+encodeURIComponent(c.id)+"/plan","نتيجة التقييم موجودة في صفحة الخطة.")+'</div>')},
+
   sessions(c,ss,D){
     const title="آخر الجلسات";
     if(!ss.length)return this.section("kf-sessions",title,"",'<p class="card">لسه ما اتسجلتش جلسات للطفل ده.</p>');
@@ -199,7 +242,7 @@ const ChildFile={
       +(inbox.length?'<div class="bn"><span>📥 فيه '+inbox.length+' إصدار وارد للخطة لم يُفعّل.</span><a class="btn sm" href="#/child/'+id+'/plan">مراجعة</a></div>':'')
       +'<div class="kf-body">'+this.next(ss)
       +'<section class="kf-sec" id="kf-prog">'+'<div class="card kf-rows">'+this.row("#/child/"+id+"/progress","أرقام التقدم","الحضور، وتقدم كل هدف، والأنشطة")+'</div></section>'
-      +this.goals(c,plan)+this.sessions(c,ss,Domains.of(plan))
+      +this.goals(c,plan)+this.assessment(c,plan)+this.sessions(c,ss,Domains.of(plan))
       +'</div><a class="btn big" id="kf-new" href="#/session/new/'+id+'">＋ جلسة جديدة</a></div>';
     this.columns(v,matchMedia(this.WIDE).matches);
     if(typeof Sync!=="undefined")Sync.paint()},

@@ -266,6 +266,11 @@ ol.steps li{margin:4px 0}
 .kf-rows>.sess{border-bottom:0;padding:10px 12px}
 #kf-sessions .sb>.tag{align-self:flex-start}
 #kf-sessions .sb small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* the assessment picture keeps its own white card in both themes */
+.card.kf-chart{position:relative;background:#fff;padding:8px}
+.kf-chart svg{display:block;overflow:visible;width:100%;max-width:460px;height:auto;margin-inline:auto;direction:ltr}
+/* read by screen readers, not shown */
+.kf-sr{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #kf-new{display:flex;width:100%;position:sticky;bottom:calc(62px + env(safe-area-inset-bottom));z-index:20;box-shadow:0 -2px 14px rgba(11,45,107,.18)}
 @media (min-width:768px){#kf-new{max-width:26rem;margin-inline:auto}}
 @media (min-width:900px){#kf-new{bottom:10px}}
