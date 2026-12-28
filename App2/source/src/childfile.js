@@ -164,7 +164,7 @@ const ChildFile={
     return restored},
 
   /* كلام الطفل الجديد ما بيرجعش لوحده، علشان ما يتحفظش في ملف طفل تاني: الكارت ده بيسأل بدل الفورم.
-     resume: المستخدم لسه دايس «كمّل»، والرسمة اللي بعدها بتستهلكها */
+     resume: المستخدم دايس «كمّل» دلوقتي، وللرسمة دي بس */
   resume:false,
   askCard(boxes){
     const name=((boxes.cfName||{}).v||"").trim(),who="«<bdi>"+E(name)+"</bdi>»";
@@ -174,9 +174,9 @@ const ChildFile={
     const said=name?"فيه كلام كتبته عن "+who+" ولسه ما اتحفظش."
       :first?"فيه كلام كتبته من غير اسم ولسه ما اتحفظش: «<bdi>"+E(cut.slice(0,60).join(""))+(cut.length>60?"…":"")+"</bdi>»"
       :"فيه حاجات اخترتها من غير اسم ولسه ما اتحفظتش.";
-    const button=(a,text)=>'<button type="button" class="btn ghost" data-a="'+a+'" data-key="new"><span>'+text+'</span></button>';
+    const button=(data,text)=>'<button type="button" class="btn ghost" '+data+'><span>'+text+'</span></button>';
     return '<div class="card cf-ask"><a class="back" href="#/">→ رجوع</a><h1>طفل جديد</h1><p class="cf-said">'+said+'</p>'
-      +button("cfGo",name?"كمّل بيانات "+who:"كمّل اللي بدأته")+button("cfDrop","ابدأ طفل تاني")
+      +button('data-a="cfGo"',name?"كمّل بيانات "+who:"كمّل اللي بدأته")+button('data-a="cfDrop" data-key="new"',"ابدأ طفل تاني")
       +'<p class="muted small">لو بدأت طفل تاني، الكلام ده هيتمسح.</p></div>'},
 
   /* ---------- صفحة الطفل ---------- */

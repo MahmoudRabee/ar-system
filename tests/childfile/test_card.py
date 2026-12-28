@@ -104,6 +104,23 @@ class CardTest(AppTest):
         self.first(p, cfDx="تشخيص الأول", cfRef="إحالة الأول")
         self.second_child_is_clean(p)
 
+    def test_every_kind_of_box_then_start_another(self):
+        p = self.open(NEW)
+        self.fill(p, cfName="طفل أول", **TEXT, **CHOICES, **TICKS)
+        for day in (0, 2):
+            p.check("#cfDays input[value='%d']" % day)
+        self.away(p)
+        self.second_child_is_clean(p)
+
+    def test_continue_tapped_while_the_card_is_being_left(self):
+        p = self.open(NEW)
+        self.first(p, cfName="طفل أول", cfDx="تشخيص الأول")
+        # the address has changed and the next page isn't drawn yet, so the card is still there to tap
+        self.js(p, "()=>{location.hash='#/';document.querySelector('[data-a=cfGo]').click()}")
+        p.wait_for_function("()=>{if(document.querySelector('.cf-ask,#cfCard'))return false;%s}" % DRAWN)
+        self.go(p, NEW)
+        self.assertEqual((p.locator(CARD).count(), p.locator("#cfName").count()), (1, 0))
+
     # ----- continuing -----
 
     def test_continue_puts_everything_back_once_and_saving_stores_it(self):
