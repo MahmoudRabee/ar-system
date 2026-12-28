@@ -175,6 +175,25 @@ class PageTest(AppTest):
             for title in titles:
                 self.assertNotIn(title, card)
 
+    def test_slow_load_leaves_the_next_page_alone(self):
+        p = self.open()
+        a, b = (self.child(p, name=n, notes="ملاحظة") for n in ("طفل أول", "تاني خالص"))
+        # A's sessions arrive only when the test lets them
+        self.js(p, """a=>{const own=ARST.Repo.sessions;ARST.Repo.sessions=async function(x){
+            if(x&&x.childId===a){await new Promise(ok=>window.letA=ok);window.loadedA=true}
+            return own.apply(this,arguments)}}""", a)
+        self.js(p, "h=>{location.hash=h}", "#/child/" + a)
+        p.wait_for_function("()=>!!window.letA")
+        self.js(p, "h=>{location.hash=h}", "#/child/" + b)
+        p.get_by_role("heading", name="تاني خالص").wait_for()
+        p.click("#kf-case summary")
+        self.js(p, "()=>window.letA()")
+        p.wait_for_function("()=>window.loadedA")
+        p.wait_for_timeout(500)          # what is left of A's load is a few database reads
+        self.assertEqual(p.inner_text("#kf-who h1"), "تاني خالص")
+        self.js(p, "()=>ARST.UI.render()")
+        self.assertTrue(self.js(p, "()=>document.querySelector('#kf-case details').open"))
+
     def test_sending_marks_show_and_refresh(self):
         p = self.open()
         cid = self.child(p, name="طفل تجربة")

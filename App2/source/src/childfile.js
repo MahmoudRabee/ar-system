@@ -289,8 +289,9 @@ const ChildFile={
       +this.row("#/child/"+encodeURIComponent(c.id)+"/sessions","كل الجلسات ("+ss.length+")")+'</div>')},
 
   async page(v,c){
-    const id=encodeURIComponent(c.id);
+    const id=encodeURIComponent(c.id),address=location.hash;
     const ss=await Repo.sessions({childId:c.id}),inbox=(await Repo.planVersions(c.id)).filter(x=>x.rec.status==="inbox");
+    if(location.hash!==address)return; /* القراءة اتأخرت والمستخدم راح صفحة تانية */
     const ap=Repo.activePlan.get(c.id),plan=ap?ap.plan:null;
     if(this.foldsOf!==c.id){this.folds.clear();this.foldsOf=c.id}
     v.innerHTML='<div id="kf">'+this.who(c,plan)
