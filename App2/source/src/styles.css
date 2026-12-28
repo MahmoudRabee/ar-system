@@ -242,6 +242,7 @@ ol.steps li{margin:4px 0}
 .kf-facts dl{margin:0}.kf-facts dl div{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
 .kf-facts dt{color:var(--muted);font-size:13.5px}.kf-facts dd{margin:0;font-weight:600;min-width:0;white-space:pre-line}
 .kf-src{margin:2px 0 0;font-weight:400}
+.kf-facts dd.kf-own{flex-basis:100%}
 #kf-who .ch-a .btn{white-space:normal;text-align:center}
 .kf-body,.kf-col{display:flex;flex-direction:column;gap:18px;min-width:0}
 .kf-body{margin-bottom:12px}
@@ -249,7 +250,7 @@ ol.steps li{margin:4px 0}
 .kf-sec .card{margin:0}
 .kf-sec h3{margin:0 0 6px}
 .kf-sec>.card+h3,.kf-sec>.card+.card,.kf-fold,.kf-fold+.card{margin-top:10px}
-#kf-next{background:var(--light)}
+#kf-next{background:var(--light);margin:0}
 #kf-next h2{margin:0}
 .kf-big{font-size:18px;font-weight:700;line-height:1.65;white-space:pre-line}
 .card.kf-rows{padding:0;overflow:hidden}

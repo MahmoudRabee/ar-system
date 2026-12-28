@@ -161,7 +161,7 @@ const ChildFile={
       +(Dups.similarIds().has(c.id)?' <small class="kcode muted" dir="ltr">'+E(U.shortCode(c.id))+'</small>':'')+'</h1>'
       +'<p>'+E([U.age(c.dob),c.dob?U.fmtDate(c.dob):"",c.sex==="f"?"أنثى":c.sex==="m"?"ذكر":"",c.label].filter(Boolean).join(" · "))+'</p>'
       +(when?'<p>'+E(when)+'</p>':'')+'<p class="small">'+E(kind)+'</p></div>'
-      +(facts.length?'<div class="kf-facts"><dl>'+facts.map(f=>'<div><dt>'+f.t+'</dt><dd>'+f.v+'</dd></div>'+(one?'':'<dd>'+source(f.x)+'</dd>')).join("")+'</dl>'
+      +(facts.length?'<div class="kf-facts"><dl>'+facts.map(f=>'<div><dt>'+f.t+'</dt><dd>'+f.v+'</dd>'+(one?'':'<dd class="kf-own">'+source(f.x)+'</dd>')+'</div>').join("")+'</dl>'
         +(one?source(facts[0].x,facts.length>1?"مكتوبين":"مكتوب"):'')+'</div>':'')
       +'<div class="ch-a"><a class="btn ghost" href="#/childform/edit/'+id+'">'+offer+'</a><button type="button" class="btn ghost" data-a="reportsMenu" data-id="'+E(c.id)+'">📄 التقارير</button></div></section>'},
 
