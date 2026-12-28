@@ -169,8 +169,8 @@ Views._verBody=(x,openInbox)=>{const p=x.plan,g=UTP.arr(p.goals),a=UTP.arr(p.act
      +L("🧩 الأنشطة",a,y=>'<li>'+E(y.title)+(y.tags&&y.tags.length?' <small class="muted">— '+E(y.tags.join("، "))+'</small>':'')+'</li>')
      +L("🏠 التوصيات",r,y=>'<li>'+E(y.text)+'</li>')||'<p class="muted">الإصدار ده فاضي.</p>')
     +(!a.length?'<p class="muted small">⚠️ مفيهوش أنشطة — لو اتفعّل، الجلسات الجاية هتبقى من غير أنشطة لحد ما تفعّل إصدار تاني.</p>':'')+'</details>'};
-/* full (صفحة الطفل): كلمة الحضور وأسماء التمارين، أو الملاحظات لو مفيش */
-Views._sessCard=(s,D,child,full)=>{const avg=Progress.sessionAvg(s),done=full?(s.activities||[]).map(a=>a.title).filter(Boolean).join("، "):"";
+/* full (صفحة الطفل): كلمة الحضور وأسماء التمارين لو حضر، أو الملاحظات */
+Views._sessCard=(s,D,child,full)=>{const avg=Progress.sessionAvg(s),done=full&&s.attendance==="present"?(s.activities||[]).map(a=>a.title).filter(Boolean).join("، "):"";
   return '<a class="sess'+(s.attendance!=="present"?" abs":"")+'" href="#/session/view/'+encodeURIComponent(s.id)+'"><span class="sd"><b>'+E(U.fmtDay(s.date))+'</b><small>'+E([s.time,s.durationMin?s.durationMin+" د":""].filter(Boolean).join(" · "))+'</small></span>'
     +'<span class="sb">'+(child?'<b>'+E(child.name)+'</b> ':'')+(s.attendance==="present"?(full?'<span><span class="tag ok">حضر</span> ':'')+(s.activities||[]).length+' نشاط'+(s.goals&&s.goals.length?' · '+s.goals.length+' هدف':'')+(full?'</span>':''):'<span class="tag warn">'+(s.attendance==="absent"?"غياب":"اعتذار")+'</span>')
     +(s.source&&s.source.type==="ar-assessment-legacy"?' <span class="tag">من التطبيق الأول</span>':'')+(s.conflictOf?' <span class="tag warn">نسخة متعارضة</span>':'')+(s.flag?' <span class="tag warn">🚩 للمشرف</span>':'')+(s.by?' <span class="tag who">✍️ '+E(s.by.name)+'</span>':'')+(s.reviewedBy?' <span class="tag ok">✓ اتراجعت</span>':'')+'<small>'+E(done||String(s.notes||s.behavior||"").slice(0,90))+'</small></span>'

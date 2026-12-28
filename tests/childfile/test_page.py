@@ -157,6 +157,24 @@ class PageTest(AppTest):
         self.assertNotIn("✍️", t[0])          # Review Focus 5
         self.assertIn("كل الجلسات (4)", p.inner_text("#kf-sessions"))
 
+    def test_missed_session_shows_the_reason_and_no_exercise(self):
+        for attendance, word, note in (("absent", "غياب", "الأم اتصلت: الطفل عيان"), ("excused", "اعتذار", "عندهم سفر")):
+            p = self.open()          # a fresh device each time, so no "already recorded today" question
+            cid = self.sample(p)
+            self.go(p, "#/session/new/" + quote(cid, safe=""))
+            p.click("[data-a=att][data-v=%s]" % attendance)
+            p.fill("#sfAbs textarea", note)
+            p.click("#saveBtn")
+            p.wait_for_function("()=>!location.hash.startsWith('#/session/new')")
+            titles = self.js(p, "async id=>(await ARST.Repo.sessions({childId:id}))[0].activities.map(a=>a.title)", cid)
+            self.assertTrue(titles, "the form should have pre-filled exercises")
+            self.go(p, "#/child/" + cid)
+            card = p.inner_text("#kf-sessions .sess")
+            self.assertIn(word, card)
+            self.assertIn(note, card)
+            for title in titles:
+                self.assertNotIn(title, card)
+
     def test_sending_marks_show_and_refresh(self):
         p = self.open()
         cid = self.child(p, name="طفل تجربة")
