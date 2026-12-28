@@ -388,7 +388,8 @@ Views.childform=async(v,[mode,id,part])=>{
   const date=(id,label,val)=>'<div class="cf-d"><label class="f">'+label+'<input id="'+id+'" type="date" value="'+E(val)+'" max="'+U.today()+'"></label></div>';
   /* المسودة الجديدة ممكن تكون لطفل تاني، فلازم تقول اسمه. الاسم بيتثبت أول ما الكلام يرجع، علشان ما يتبدلش باسم اتكتب فوقه */
   const draft=ChildFile.drafts.get(key);
-  if(draft&&isNew&&draft.name===undefined)draft.name=((draft.boxes.cfName||{}).v||"").trim();
+  if(draft&&isNew&&draft.name===undefined){draft.name=((draft.boxes.cfName||{}).v||"").trim();
+    for(const [k,x] of Object.entries(draft.boxes))x.old=k!=="cfName"}
   const typedFor=draft&&draft.name||"";
   v.innerHTML='<div class="card" id="cfCard"><a class="back" href="'+(isNew?"#/":"#/child/"+encodeURIComponent(c.id))+'">→ رجوع</a><h1>'+(isNew?"طفل جديد":"بيانات "+E(c.name))+'</h1>'
    +'<div class="cf-photo"><span id="cfAv">'+UI.avatar(c,88)+'</span><div class="row"><label class="btn sm ghost filebtn">📷 صورة<input type="file" id="cfPhoto" accept="image/*"></label><button type="button" class="btn sm ghost" data-a="photoRm"'+(c.photo?'':' hidden')+'>إزالة الصورة</button></div></div>'
@@ -406,7 +407,7 @@ Views.childform=async(v,[mode,id,part])=>{
    +'<div class="row"><button class="btn big" data-a="saveChild" data-new="'+(isNew?1:0)+'">💾 حفظ</button>'+(!isNew?'<button class="btn ghost danger" data-a="delChild" data-id="'+E(c.id)+'">🗑️ نقل لسلة المحذوفات</button>':'')+'</div></div>';
   UI.$("#cfPhoto").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{c.photo=await Act.resizePhoto(f);UI.$("#cfAv").innerHTML=UI.avatar(c,88);v.querySelector('[data-a="photoRm"]').hidden=false}catch(err){UI.toast("تعذّر قراءة الصورة.","bad")}};
   if(typeof Voice!=="undefined")Voice.decorate(v);
-  const restored=ChildFile.keepDraft(v.querySelector("#cfCard"),key),fold=v.querySelector("#cfCase");
+  UI.cfDraft=ChildFile.keepDraft(v.querySelector("#cfCard"),key);const restored=UI.cfDraft.restored,fold=v.querySelector("#cfCase");
   if(part==="case"||restored.some(b=>fold.contains(b)))fold.open=true;
   if(part==="case"){UI.keepScroll=true;fold.scrollIntoView()} /* keepScroll: الرسم ما يطلعش لأول الصفحة */
 };
@@ -671,6 +672,12 @@ const Act={
     if(!ChildFile.check())return;
     const stored=Repo.children.get(c.id),file=ChildFile.stamp(stored&&stored.file,ChildFile.typed()); /* بالمقارنة بالمحفوظ على الجهاز */
     if(file!==undefined)c.file=file;else delete c.file;
+    const kept=UI.cfDraft,was=isNew?kept.ask(c.name):"";
+    if(was){const r=await UI.modal({title:"الكلام ده لنفس الطفل؟",body:'<p style="overflow-wrap:anywhere">فيه خانات لسه فيها كلام كتبته قبل كده عن «<bdi>'+E(was)+'</bdi>»، والاسم دلوقتي «<bdi>'+E(c.name)+'</bdi>».</p>',
+        buttons:[{v:"drop",t:"طفل تاني، امسح الكلام القديم"},{v:"same",t:"نفس الطفل، احفظ"},{v:null,t:"رجوع"}]});
+      if(r==="drop")kept.drop();
+      if(r!=="same")return;
+      kept.keep(c.name)}
     if(isNew){const sims=Repo.childList(true).map(x=>({x,s:U.nameSim(c,x)})).filter(o=>o.s).sort((p,q)=>(p.s.tier==="strong"?0:1)-(q.s.tier==="strong"?0:1)); /* 1.3.0 (ت-أ) */
       if(sims.length){const body='<p>'+(sims.length===1?"فيه طفل اسمه شبه الاسم ده على الجهاز:":"فيه أطفال أسماؤهم شبه الاسم ده على الجهاز:")+'</p><ul>'+sims.map(o=>'<li><b>'+E(o.x.name)+'</b> <small dir="ltr">'+E(U.shortCode(o.x.id))+'</small>'
           +(o.x.dob?' · '+E(U.fmtDate(o.x.dob)):'')+(o.x._del?' · <b>في سلة المحذوفات</b>':'')+'<br><small class="muted">'+E(o.s.why)+'</small></li>').join("")+'</ul><p class="muted">لو هو نفس الطفل افتح ملفه بدل ما تعمل ملف جديد — الملف المكرر بيقسم جلسات الطفل على ملفين.</p>';
