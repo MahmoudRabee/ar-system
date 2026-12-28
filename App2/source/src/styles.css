@@ -233,7 +233,7 @@ ol.steps li{margin:4px 0}
 .cf-ro{margin:0 0 9px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);overflow-wrap:anywhere}
 .cf-ro p{margin:2px 0;white-space:pre-line}
 /* ملف الطفل: الصفحة الواحدة */
-#kf{overflow-wrap:anywhere}
+#kf,#cfCard{overflow-wrap:anywhere}
 .kf-back{display:inline-flex;align-items:center;min-height:40px}
 #kf .btn.sm,#kf .btn.ghost{min-height:42px}
 #kf-who .ch-t{min-width:0;flex:1 1 180px}
