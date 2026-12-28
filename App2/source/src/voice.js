@@ -102,7 +102,8 @@ const Voice={
       }})},
   /* زرار 🎤 جنب خانات الملاحظات */
   FIELDS:[['textarea[data-f="notes"]',"ملاحظة الجلسة"],['textarea[data-f="behavior"]',"الملاحظات السلوكية"],['textarea[data-f="difficulties"]',"الصعوبات"],['textarea[data-f="next"]',"المطلوب في الجلسة القادمة"],
-    ['input.anote',"ملاحظة النشاط"],['#cfNotes',"ملاحظات الطفل"]],
+    ['input.anote',"ملاحظة النشاط"],['#cfNotes',"ملاحظات الطفل"],
+    ['#cfDx',"التشخيص"],['#cfRef',"سبب الإحالة"],['#cfN1',"مشاكل أثناء الحمل"],['#cfN2',"مشاكل أثناء الولادة"],['#cfN3',"مشاكل بعد الولادة"],['#cfOther',"ملاحظات أخرى"],['#cfScr',"ملاحظات عن الشاشات"]],
   decorate(root){if(!root)return;this.FIELDS.forEach(([sel,label])=>root.querySelectorAll(sel).forEach(el=>{if(el.dataset.vmic)return;el.dataset.vmic="1";
       const b=document.createElement("button");b.type="button";b.className="vmic";b.dataset.a="voice";b.dataset.vlabel=label;b.setAttribute("aria-label","إملاء صوتي: "+label);b.title="إملاء صوتي";b.textContent="🎤";
       el.insertAdjacentElement("afterend",b)}))},

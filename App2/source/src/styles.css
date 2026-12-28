@@ -218,6 +218,19 @@ ol.steps li{margin:4px 0}
 .about p{text-align:start}.about table{text-align:start;margin:10px 0}
 .ab-sig{display:flex;flex-direction:column;align-items:center;gap:4px;margin:14px 0 6px}.ab-sig img{height:70px;width:auto}.ab-sig p{text-align:center;font-family:var(--fl)}
 .cf-photo{display:flex;align-items:center;gap:14px;margin:10px 0 12px;flex-wrap:wrap}
+/* ملف الطفل: خانات النموذج */
+.cf-d .err{margin:0 0 9px;color:var(--r0)}
+.cf-draft{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:10px 0;padding:8px 12px;border:1px solid var(--w-bd);border-radius:12px;background:var(--w-bg);color:var(--w-fg);font-weight:600}
+#cfCard .vmic{width:40px;height:40px}
+#cfCase{margin:4px 0 14px;border:1px solid var(--line);border-radius:var(--rad);padding:0 12px}
+#cfCase[open]{padding-bottom:6px}
+#cfCase summary{cursor:pointer;min-height:48px;padding:11px 0;color:var(--head)}
+#cfCase summary h2{display:inline;margin:0}
+#cfCase fieldset{border:0;padding:0;margin:8px 0 0;min-width:0}
+#cfCase legend{padding:0;font-weight:700;color:var(--head)}
+.cf-tick{display:flex;align-items:center;gap:12px;min-height:48px;margin:0 0 8px;padding:6px 14px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;cursor:pointer}
+.cf-ro{margin:0 0 9px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);overflow-wrap:anywhere}
+.cf-ro p{margin:2px 0;white-space:pre-line}
 ul.mods{list-style:none;padding:0;margin:0}ul.mods li{padding:5px 0;border-bottom:1px dashed var(--line)}
 /* ---------- النوافذ والتنبيهات ---------- */
 #modal{position:fixed;inset:0;z-index:60;background:rgba(8,18,36,.55);display:flex;align-items:center;justify-content:center;padding:12px}

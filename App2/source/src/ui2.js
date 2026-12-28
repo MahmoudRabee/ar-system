@@ -380,22 +380,31 @@ Views.master=async(v)=>{const kids=Repo.childList();
 };
 
 /* ---------------- بيانات الطفل ---------------- */
-Views.childform=async(v,[mode,id])=>{
+Views.childform=async(v,[mode,id,part])=>{
   const isNew=mode!=="edit",c0=isNew?{id:"ch-"+U.uuid(),name:"",dob:"",sex:"",label:"",notes:"",photo:"",aliases:[]}:Repo.children.get(id);
   if(!c0){v.innerHTML='<div class="card"><p>الطفل غير موجود.</p></div>';return}
   const c=Object.assign({},c0);UI.cf=c;
-  v.innerHTML='<div class="card"><a class="back" href="'+(isNew?"#/":"#/child/"+encodeURIComponent(c.id))+'">→ رجوع</a><h1>'+(isNew?"طفل جديد":"بيانات "+E(c.name))+'</h1>'
+  const key=isNew?"new":c.id,file=c.file||{},saved=f=>file[f]&&file[f].v||"";
+  const date=(id,label,val)=>'<div class="cf-d"><label class="f">'+label+'<input id="'+id+'" type="date" value="'+E(val)+'" max="'+U.today()+'"></label></div>';
+  v.innerHTML='<div class="card" id="cfCard"><a class="back" href="'+(isNew?"#/":"#/child/"+encodeURIComponent(c.id))+'">→ رجوع</a><h1>'+(isNew?"طفل جديد":"بيانات "+E(c.name))+'</h1>'
    +'<div class="cf-photo"><span id="cfAv">'+UI.avatar(c,88)+'</span><div class="row"><label class="btn sm ghost filebtn">📷 صورة<input type="file" id="cfPhoto" accept="image/*"></label><button type="button" class="btn sm ghost" data-a="photoRm"'+(c.photo?'':' hidden')+'>إزالة الصورة</button></div></div>'
-   +'<div class="grid2"><label class="f">اسم الطفل *<input id="cfName" value="'+E(c.name)+'" maxlength="100" required></label><label class="f">تاريخ الميلاد<input id="cfDob" type="date" value="'+E(c.dob)+'"></label>'
+   +(ChildFile.drafts.has(key)?'<div class="cf-draft" role="status"><span>ده اللي كتبته ولسه ما اتحفظش.</span><button type="button" class="btn ghost" data-a="cfDrop" data-key="'+E(key)+'">امسحه</button></div>':'')
+   +'<p class="muted">الاسم بس هو اللي لازم. الباقي اختياري، وتقدر تكمّله بعدين.</p>'
+   +'<div class="grid2"><label class="f wide">اسم الطفل *<input id="cfName" value="'+E(c.name)+'" maxlength="100" required></label>'+date("cfDob","تاريخ الميلاد",c.dob)+date("cfJoined","تاريخ الالتحاق بالمركز",saved("joined"))
+   +ChildFile.area("cfDx","التشخيص",saved("dx"),150)
    +'<label class="f">النوع<select id="cfSex"><option value=""'+(!c.sex?" selected":"")+'>—</option><option value="m"'+(c.sex==="m"?" selected":"")+'>ذكر</option><option value="f"'+(c.sex==="f"?" selected":"")+'>أنثى</option></select></label>'
    +'<label class="f">الجهة / المجموعة (اختياري)<input id="cfLabel" value="'+E(c.label||"")+'" maxlength="80"></label></div>'
    +'<div class="f"><span>أيام الجلسات (لقائمة أطفال اليوم)</span><div class="chips wrap" id="cfDays">'+UI.WEEK.map(([d,t])=>'<label class="chip sm"><input type="checkbox" value="'+d+'"'+((c.schedule&&c.schedule.days||[]).includes(d)?" checked":"")+'> '+t+'</label>').join("")+'</div></div>'
    +'<label class="f">ميعاد الجلسة (اختياري)<input id="cfTime" type="time" value="'+E(c.schedule&&c.schedule.time||"")+'"></label>'
-   +'<label class="f">ملاحظات<textarea id="cfNotes" rows="3" maxlength="2000">'+E(c.notes||"")+'</textarea></label>'
+   +'<label class="f">ملاحظات عن الطفل<textarea id="cfNotes" rows="3" maxlength="2000">'+E(c.notes||"")+'</textarea></label>'
+   +ChildFile.formHtml(c,(Repo.activePlan.get(c.id)||{}).plan,ChildFile.drafts.get(key))
    +(!isNew?'<p class="muted small">المعرّف الثابت: <code dir="ltr">'+E(c.id)+'</code>'+((c.aliases||[]).length?' · معرّفات مرتبطة: <code dir="ltr">'+E(c.aliases.join(", "))+'</code>':'')+'</p>':'')
    +'<div class="row"><button class="btn big" data-a="saveChild" data-new="'+(isNew?1:0)+'">💾 حفظ</button>'+(!isNew?'<button class="btn ghost danger" data-a="delChild" data-id="'+E(c.id)+'">🗑️ نقل لسلة المحذوفات</button>':'')+'</div></div>';
   UI.$("#cfPhoto").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{c.photo=await Act.resizePhoto(f);UI.$("#cfAv").innerHTML=UI.avatar(c,88);v.querySelector('[data-a="photoRm"]').hidden=false}catch(err){UI.toast("تعذّر قراءة الصورة.","bad")}};
   if(typeof Voice!=="undefined")Voice.decorate(v);
+  const restored=ChildFile.keepDraft(v.querySelector("#cfCard"),key),fold=v.querySelector("#cfCase");
+  if(part==="case"||restored.some(b=>fold.contains(b)))fold.open=true;
+  if(part==="case"){UI.keepScroll=true;fold.scrollIntoView()} /* keepScroll: الرسم ما يطلعش لأول الصفحة */
 };
 
 /* ---------------- محرر الخطة (يدوي) — كل حفظ = إصدار جديد، والجلسات لا تتأثر ---------------- */
@@ -651,16 +660,20 @@ const Act={
   resizePhoto(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{const S=256,c=document.createElement("canvas");c.width=S;c.height=S;const x=c.getContext("2d"),s=Math.min(im.naturalWidth,im.naturalHeight);
       x.fillStyle="#fff";x.fillRect(0,0,S,S);x.drawImage(im,(im.naturalWidth-s)/2,(im.naturalHeight-s)/2,s,s,0,0,S,S);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",.85))};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("IMG"))};im.src=url})},
   photoRm(el){if(UI.cf){UI.cf.photo="";UI.$("#cfAv").innerHTML=UI.avatar(UI.cf,88);el.hidden=true}},
+  cfDrop(el){ChildFile.drafts.delete(el.dataset.key);UI.render()},
   async saveChild(el){const c=UI.cf;if(!c)return;const g=id=>(UI.$(id)||{}).value||"";c.name=g("#cfName").trim();c.dob=g("#cfDob");c.sex=g("#cfSex");c.label=g("#cfLabel").trim();c.notes=g("#cfNotes");
     c.schedule={days:[...document.querySelectorAll("#cfDays input:checked")].map(x=>+x.value).sort(),time:g("#cfTime")};if(!c.schedule.days.length&&!c.schedule.time)delete c.schedule;
     if(!c.name){UI.toast("اكتب اسم الطفل.","warn");UI.$("#cfName").focus();return}const isNew=el.dataset.new==="1";
+    if(!ChildFile.check())return;
+    const stored=Repo.children.get(c.id),file=ChildFile.stamp(stored&&stored.file,ChildFile.typed()); /* بالمقارنة بالمحفوظ على الجهاز */
+    if(file)c.file=file;else delete c.file;
     if(isNew){const sims=Repo.childList(true).map(x=>({x,s:U.nameSim(c,x)})).filter(o=>o.s).sort((p,q)=>(p.s.tier==="strong"?0:1)-(q.s.tier==="strong"?0:1)); /* 1.3.0 (ت-أ) */
       if(sims.length){const body='<p>'+(sims.length===1?"فيه طفل اسمه شبه الاسم ده على الجهاز:":"فيه أطفال أسماؤهم شبه الاسم ده على الجهاز:")+'</p><ul>'+sims.map(o=>'<li><b>'+E(o.x.name)+'</b> <small dir="ltr">'+E(U.shortCode(o.x.id))+'</small>'
           +(o.x.dob?' · '+E(U.fmtDate(o.x.dob)):'')+(o.x._del?' · <b>في سلة المحذوفات</b>':'')+'<br><small class="muted">'+E(o.s.why)+'</small></li>').join("")+'</ul><p class="muted">لو هو نفس الطفل افتح ملفه بدل ما تعمل ملف جديد — الملف المكرر بيقسم جلسات الطفل على ملفين.</p>';
         const r=await UI.modal({title:"الاسم ده شبه طفل موجود",body,buttons:sims.slice(0,3).map(o=>({v:"open:"+o.x.id,t:(o.x._del?"افتح سلة المحذوفات («":"افتح ملف «")+o.x.name+"»"+(o.x._del?")":"")})).concat([{v:"add",t:"إضافة طفل جديد برضه"},{v:null,t:"رجوع"}])});
         if(typeof r==="string"&&r.startsWith("open:")){const x=Repo.children.get(r.slice(5));UI.cf=null;UI.go(x&&x._del?"#/trash":"#/child/"+encodeURIComponent(r.slice(5)));return}
         if(r!=="add")return}}
-    el.disabled=true;try{const saved=await Repo.saveChild(c,isNew?{isNew:true}:{expectRev:c._rev});Backup.noteChange().catch(()=>{});UI.toast("✓ اتحفظت بيانات الطفل.");UI.cf=null;UI.go("#/child/"+encodeURIComponent(saved.id))}
+    el.disabled=true;try{const saved=await Repo.saveChild(c,isNew?{isNew:true}:{expectRev:c._rev});Backup.noteChange().catch(()=>{});UI.toast("✓ اتحفظت بيانات الطفل.");ChildFile.drafts.delete(isNew?"new":c.id);UI.cf=null;UI.go("#/child/"+encodeURIComponent(saved.id))}
     catch(e){el.disabled=false;if(e.code==="EPOCH")UI.onEpoch();else UI.toast(e.code==="REV"?"البيانات اتعدلت في تبويب تاني — افتح الصفحة تاني.":"فشل الحفظ: "+(e.message||e),"bad",6000)}},
   async masterExport(el){const ids=[...document.querySelectorAll(".mf-k:checked")].map(b=>b.value),pw=(UI.$("#mfPw")||{}).value||"",pw2=(UI.$("#mfPw2")||{}).value||"";
     if(!ids.length){UI.toast("اختار طفل واحد على الأقل.","warn");return}

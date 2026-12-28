@@ -141,6 +141,9 @@ class AppTest(unittest.TestCase):
     def fill(self, page, **values):
         for box_id, value in values.items():
             box = page.locator("#" + box_id)
+            shut = box.locator("xpath=ancestor::details[not(@open)]/summary")
+            if shut.count():
+                shut.click()
             kind = box.evaluate("e=>e.tagName==='SELECT'?'select':e.type")
             if kind == "select":
                 box.select_option(value)
