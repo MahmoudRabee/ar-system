@@ -120,5 +120,100 @@ const ChildFile={
       /* تاريخ نصه مكتوب قيمته فاضية: لو اتخزن هيرجع فاضي ويمسح المحفوظ */
       for(const [k,b] of boxes)if(!b.validity.badInput&&b[prop(b)]!==base.get(k))now[k]=b[prop(b)];
       store(now)});
-    return restored}
+    return restored},
+
+  /* ---------- صفحة الطفل ---------- */
+  FLOW:["next","prog","goals","graph","case","sessions"], /* ترتيب العمود الواحد */
+  folds:new Set(),foldsOf:null, /* الأجزاء المفتوحة: في الذاكرة بس، ولطفل واحد */
+  section(id,title,sub,body){
+    return '<section class="kf-sec" id="'+id+'" aria-labelledby="'+id+'-h"><h2 id="'+id+'-h">'+title+'</h2>'
+      +(!sub?'':sub[0]==="<"?sub:'<p class="muted">'+sub+'</p>')+body+'</section>'},
+  fold(key,title,body){
+    return '<details class="kf-fold" data-fold="'+key+'"'+(this.folds.has(key)?' open':'')+'><summary><h3>'+title+'</h3></summary>'+body+'</details>'},
+  /* سطر بيفتح صفحة تانية */
+  row(href,title,sub){
+    return '<a class="kf-go" href="'+href+'"><span><b>'+title+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span><i aria-hidden="true">‹</i></a>'},
+
+  /* "من ..." بعد تاريخ الالتحاق. U.age بيدي صفر لأقل من شهر، و"من سنتان" غلط */
+  since(d){
+    const n=U.daysAgo(d);
+    if(n===0)return "النهارده";
+    if(n<0||isNaN(n))return "";
+    const age=U.age(d);
+    if(!/^0 /.test(age))return "من "+age.replace("سنتان","سنتين").replace("شهران","شهرين");
+    return "من "+(n===1?"يوم":n===2?"يومين":n<=10?n+" أيام":n+" يوم")},
+
+  who(c,plan){
+    const id=encodeURIComponent(c.id),file=c.file||{},a=plan&&plan.assessment,sch=c.schedule||{};
+    const days=UI.WEEK.filter(([d])=>(sch.days||[]).includes(d)).map(x=>x[1]).join("، ");
+    const when=days?"أيام الجلسات: "+days+(sch.time?" · الميعاد "+sch.time:""):sch.time?"ميعاد الجلسة: "+sch.time:"";
+    const date=a?this.shownDate({at:a.date}):"";
+    const kind=a?"مرتبط بتقييم"+(date?" "+date:""):c.source?"ملف جاي من استيراد":"ملف مكتوب بالإيد";
+    const facts=[];
+    if(file.dx)facts.push({t:"التشخيص",v:E(file.dx.v),x:file.dx});
+    if(file.joined){const s=this.since(file.joined.v);
+      facts.push({t:"الالتحاق بالمركز",v:E(U.fmtDate(file.joined.v))+(s?' <span class="nowrap">('+E(s)+')</span>':''),x:file.joined})}
+    const one=facts.length&&this.oneSource(facts.map(f=>f.x));
+    const source=(x,word)=>'<p class="muted small kf-src">'+E(this.sourceText(x,word))+'</p>';
+    const offer=!file.dx&&!file.joined?"＋ ضيف التشخيص وتاريخ الالتحاق بالمركز":!file.dx?"＋ ضيف التشخيص"
+      :!file.joined?"＋ ضيف تاريخ الالتحاق بالمركز":"عدّل بيانات الطفل";
+    return '<section class="card ch-head" id="kf-who">'+UI.avatar(c,72)+'<div class="ch-t"><h1>'+E(c.name)
+      +(Dups.similarIds().has(c.id)?' <small class="kcode muted" dir="ltr">'+E(U.shortCode(c.id))+'</small>':'')+'</h1>'
+      +'<p>'+E([U.age(c.dob),c.dob?U.fmtDate(c.dob):"",c.sex==="f"?"أنثى":c.sex==="m"?"ذكر":"",c.label].filter(Boolean).join(" · "))+'</p>'
+      +(when?'<p>'+E(when)+'</p>':'')+'<p class="small">'+E(kind)+'</p></div>'
+      +(facts.length?'<div class="kf-facts"><dl>'+facts.map(f=>'<div><dt>'+f.t+'</dt><dd>'+f.v+'</dd></div>'+(one?'':'<dd>'+source(f.x)+'</dd>')).join("")+'</dl>'
+        +(one?source(facts[0].x,facts.length>1?"مكتوبين":"مكتوب"):'')+'</div>':'')
+      +'<div class="ch-a"><a class="btn ghost" href="#/childform/edit/'+id+'">'+offer+'</a><button type="button" class="btn ghost" data-a="reportsMenu" data-id="'+E(c.id)+'">📄 التقارير</button></div></section>'},
+
+  /* أول جلسة (من الأحدث) مكتوب فيها المطلوب */
+  next(ss){
+    const s=ss.find(x=>String(x.next||"").trim());if(!s)return "";
+    const l=ss[0],why=l===s?"":l.attendance==="absent"?"، لأن آخر جلسة كانت غياب"
+      :l.attendance==="excused"?"، لأن آخر جلسة كانت اعتذار":"، لأن آخر جلسة مش مكتوب فيها المطلوب";
+    return '<section class="card kf-sec" id="kf-next" aria-labelledby="kf-next-h"><h2 id="kf-next-h">المطلوب في الجلسة دي</h2>'
+      +'<p class="kf-big">'+E(s.next)+'</p><p>من جلسة '+E(U.fmtDay(s.date))+why+'.</p></section>'},
+
+  goals(c,plan){
+    const href="#/child/"+encodeURIComponent(c.id)+"/plan";
+    if(!plan)return this.section("kf-goals","الأهداف","",'<div class="card kf-rows"><p>مفيش خطة للطفل ده، فمفيش أهداف لسه.</p>'+this.row(href,"ضيف خطة")+'</div>');
+    const list=g=>'<ul class="card kf-rows">'+g.map(x=>'<li>'+E(x.text)+'</li>').join("")+'</ul>';
+    const near=plan.goals.filter(g=>g.term!=="long"),main=plan.goals.filter(g=>g.term==="long");
+    return this.section("kf-goals","الأهداف","",
+      (near.length?'<h3>أهداف قريبة ('+near.length+')</h3>'+list(near):'')
+      +(main.length?this.fold("main","الأهداف الرئيسية ("+main.length+")",list(main)):'')
+      +'<div class="card kf-rows">'+(plan.goals.length?'':'<p>الخطة مفيهاش أهداف مكتوبة لسه.</p>')
+      +this.row(href,"الخطة كاملة","الأنشطة، وتوصيات البيت، وتعديل الخطة")+'</div>')},
+
+  sessions(c,ss,D){
+    const title="آخر الجلسات";
+    if(!ss.length)return this.section("kf-sessions",title,"",'<p class="card">لسه ما اتسجلتش جلسات للطفل ده.</p>');
+    return this.section("kf-sessions",title,"",'<div class="card kf-rows">'+ss.slice(0,3).map(s=>Views._sessCard(s,D,null,true)).join("")
+      +this.row("#/child/"+encodeURIComponent(c.id)+"/sessions","كل الجلسات ("+ss.length+")")+'</div>')},
+
+  async page(v,c){
+    const id=encodeURIComponent(c.id);
+    const ss=await Repo.sessions({childId:c.id}),inbox=(await Repo.planVersions(c.id)).filter(x=>x.rec.status==="inbox");
+    const ap=Repo.activePlan.get(c.id),plan=ap?ap.plan:null;
+    if(this.foldsOf!==c.id){this.folds.clear();this.foldsOf=c.id}
+    v.innerHTML='<div id="kf">'+this.who(c,plan)
+      +(inbox.length?'<div class="bn"><span>📥 فيه '+inbox.length+' إصدار وارد للخطة لم يُفعّل.</span><a class="btn sm" href="#/child/'+id+'/plan">مراجعة</a></div>':'')
+      +'<div class="kf-body">'+this.next(ss)
+      +'<section class="kf-sec" id="kf-prog">'+'<div class="card kf-rows">'+this.row("#/child/"+id+"/progress","أرقام التقدم","الحضور، وتقدم كل هدف، والأنشطة")+'</div></section>'
+      +this.goals(c,plan)+this.sessions(c,ss,Domains.of(plan))
+      +'</div><a class="btn big" id="kf-new" href="#/session/new/'+id+'">＋ جلسة جديدة</a></div>';
+    this.columns(v,matchMedia(this.WIDE).matches);
+    if(typeof Sync!=="undefined")Sync.paint()},
+
+  /* من 768px عمودين، كل واحد بيتملي لوحده. القسم اللي مش موجود بيتساب */
+  WIDE:"(min-width:768px)",
+  columns(root,wide){
+    const body=root.querySelector(".kf-body");if(!body)return;
+    const put=(box,names)=>{for(const n of names){const s=body.querySelector("#kf-"+n);if(s)box.append(s)}return box};
+    if(wide)body.replaceChildren(...[["next","prog","graph"],["goals","case","sessions"]].map(names=>{
+      const col=document.createElement("div");col.className="kf-col";return put(col,names)}));
+    else body.replaceChildren(put(document.createDocumentFragment(),this.FLOW));
+    body.classList.toggle("two",wide)}
 };
+/* toggle مش بيطلع لفوق، فبيتسمع وهو نازل */
+document.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.fold)ChildFile.folds[d.open?"add":"delete"](d.dataset.fold)},true);
+matchMedia(ChildFile.WIDE).addEventListener("change",e=>ChildFile.columns(document,e.matches));
