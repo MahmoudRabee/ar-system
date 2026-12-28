@@ -1,5 +1,6 @@
 """The add / edit child form. Invented data only."""
-from base import AppTest
+from base import DRAWN, ROOT, AppTest
+from test_trial import TRIAL
 
 CHANGED = "الخانة دي اتغيّرت في الملف بعد ما كتبت. المحفوظ دلوقتي: «%s». لو حفظت، اللي كتبته هياخد مكانه."
 EMPTIED = "الخانة دي اتغيّرت في الملف بعد ما كتبت، وبقت فاضية. لو حفظت، اللي كتبته هياخد مكانه."
@@ -427,3 +428,59 @@ class FormTest(AppTest):
         self.leave_and_open(p, form)
         self.fill(p, cfName="ولد تاني")
         self.save(p)
+
+    # ----- an offer on the child page opens the form at what it offers -----
+
+    def tapped(self, p, child_id, offer):
+        self.go(p, "#/child/" + child_id)
+        p.get_by_role("link", name=offer).click()
+        p.wait_for_function("()=>{if(!document.querySelector('#cfName'))return false;%s}" % DRAWN)
+        p.wait_for_timeout(200)          # the backup reminder is filled in after the view
+
+    def in_view(self, p, selector):
+        """Between the lowest bar stuck to the top and the bar at the bottom, on screen, not scrolled there by the test."""
+        top, bottom, over, under = self.js(p, """s=>{const r=document.querySelector(s).getBoundingClientRect(),
+            bars=[...document.querySelectorAll('.chan-banner,.top')].map(e=>e.getBoundingClientRect().bottom);
+            return [r.top,r.bottom,Math.max(...bars),document.querySelector('#nav').getBoundingClientRect().top]}""", selector)
+        self.assertTrue(over <= top and bottom <= under, "%s is at %d-%d, the visible part is %d-%d" % (selector, top, bottom, over, under))
+
+    BUILDS = (("ordinary", None), ("trial", TRIAL))
+
+    def phone(self, html):
+        self.assertTrue(html is None or (ROOT / html).is_file(),
+                        "the trial copy isn't built. Run: AR_CHANNEL=trial .venv/Scripts/python App2/source/build.py")
+        p = self.open(html=html)
+        p.set_viewport_size({"width": 360, "height": 740})
+        return p
+
+    def test_an_offer_opens_the_form_at_its_box(self):
+        dx, joined = self.hand("تشخيص"), self.hand("2026-01-10")
+        for build, html in self.BUILDS:
+            with self.subTest(build):
+                p = self.phone(html)
+                for offer, child, boxes in (
+                        ("＋ ضيف التشخيص وتاريخ الالتحاق بالمركز", {}, ("#cfJoined", "#cfDx")),
+                        ("＋ ضيف تاريخ الالتحاق بالمركز", {"file": {"dx": dx}}, ("#cfJoined",)),
+                        ("＋ ضيف التشخيص", {"file": {"joined": joined}}, ("#cfDx",)),
+                        ("＋ سجّل التعرض للشاشات", {"notes": "ملاحظة"}, ("#cfCase fieldset",))):
+                    self.tapped(p, self.child(p, name="طفل تجربة", **child), offer)
+                    for box in boxes:
+                        self.in_view(p, box)
+                    self.assertEqual(self.js(p, "document.activeElement.matches('input,textarea,select')"), False, offer)
+
+    def test_referral_offer_and_plain_edit_stay_as_they_were(self):
+        for build, html in self.BUILDS:
+            with self.subTest(build):
+                p = self.phone(html)
+                empty = self.child(p, name="طفل تجربة")
+                self.tapped(p, empty, "＋ ضيف دراسة الحالة")
+                self.assertTrue(self.js(p, "location.hash").endswith("/case"))
+                self.in_view(p, "#cfRef")
+                done = self.child(p, name="طفل تاني", file={"dx": self.hand("تشخيص"), "joined": self.hand("2026-01-10")})
+                self.tapped(p, done, "عدّل بيانات الطفل")
+                self.assertEqual(self.js(p, "scrollY"), 0)
+                for word in ("nothing", "constructor"):
+                    self.go(p, "#/child/" + done)
+                    self.js(p, "scrollTo(0,500)")
+                    self.go(p, "#/childform/edit/%s/%s" % (done, word))
+                    self.assertEqual(self.js(p, "scrollY"), 0, word)

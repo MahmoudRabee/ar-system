@@ -125,6 +125,14 @@ const ChildFile={
     if(on)ids.push(id);
     if(ids.length)box.setAttribute("aria-describedby",ids.join(" "));else box.removeAttribute("aria-describedby")},
 
+  /* العروض اللي في صفحة الطفل: الكلمة اللي في آخر العنوان -> الجزء اللي الفورم يتفتح عنده */
+  SPOTS:new Map([["joined","#cfJoined"],["dx","#cfDx"],["screens","#cfCase fieldset"]]),
+  /* بيطلّع الجزء تحت آخر شريط لازق فوق (وارتفاع شريط النسخة التجريبية بيتغير مع عرض الشاشة). من غير focus */
+  bring(el){
+    const under=Math.max(0,...[...document.querySelectorAll(".chan-banner,.top,#nav")].map(b=>{const s=getComputedStyle(b);
+      return s.position==="sticky"?parseFloat(s.top)+b.offsetHeight:0}));
+    window.scrollBy(0,el.getBoundingClientRect().top-under-8)},
+
   /* ---------- كلام لسه ما اتحفظش: في الذاكرة بس، عمره ما يتكتب على الجهاز ---------- */
   /* old = كلام كان موجود لما الاسم اتثبت ولسه ما اتكتبش فيه. same = مفتاح اسم المستخدم قال إنه لنفس الطفل */
   drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها, old}}, name: اسم الطفل الجديد في السطر, same} */
@@ -203,6 +211,7 @@ const ChildFile={
     if(joined){const s=this.since(joined.v);
       facts.push({t:"الالتحاق بالمركز",v:E(U.fmtDate(joined.v))+(s?' <span class="nowrap">('+E(s)+')</span>':''),x:joined})}
     const one=facts.length&&this.oneSource(facts.map(f=>f.x));
+    const spot=!joined?"/joined":!dx?"/dx":"";
     const offer=!dx&&!joined?"＋ ضيف التشخيص وتاريخ الالتحاق بالمركز":!dx?"＋ ضيف التشخيص"
       :!joined?"＋ ضيف تاريخ الالتحاق بالمركز":"عدّل بيانات الطفل";
     return '<section class="card ch-head" id="kf-who">'+UI.avatar(c,72)+'<div class="ch-t"><h1>'+E(c.name)
@@ -211,7 +220,7 @@ const ChildFile={
       +(when?'<p>'+E(when)+'</p>':'')+'<p class="small">'+E(kind)+'</p></div>'
       +(facts.length?'<div class="kf-facts"><dl>'+facts.map(f=>'<div><dt>'+f.t+'</dt><dd>'+f.v+'</dd>'+(one?'':'<dd class="kf-own">'+this.source(f.x)+'</dd>')+'</div>').join("")+'</dl>'
         +(one?this.source(facts[0].x,facts.length>1?"مكتوبين":"مكتوب"):'')+'</div>':'')
-      +'<div class="ch-a"><a class="btn ghost" href="#/childform/edit/'+id+'">'+offer+'</a><button type="button" class="btn ghost" data-a="reportsMenu" data-id="'+E(c.id)+'">📄 التقارير</button></div></section>'},
+      +'<div class="ch-a"><a class="btn ghost" href="#/childform/edit/'+id+spot+'">'+offer+'</a><button type="button" class="btn ghost" data-a="reportsMenu" data-id="'+E(c.id)+'">📄 التقارير</button></div></section>'},
 
   /* أول جلسة (من الأحدث) مكتوب فيها المطلوب */
   next(ss){
@@ -276,9 +285,9 @@ const ChildFile={
   /* سبب الإحالة والشاشات ظاهرين، والباقي مطوي. ملاحظات الطفل القديمة من غير مصدر: البرنامج ما سجلش جت منين */
   caseStudy(c,plan){
     const title="دراسة الحالة والتعرض للشاشات",facts=this.facts(c,plan),old=String(c.notes||"").trim();
-    const add=text=>'<a class="btn ghost" href="#/childform/edit/'+encodeURIComponent(c.id)+'/case">'+text+'</a>';
+    const add=(text,spot)=>'<a class="btn ghost" href="#/childform/edit/'+encodeURIComponent(c.id)+'/'+spot+'">'+text+'</a>';
     if(!facts.length&&!old)return this.section("kf-case",title,"",
-      '<div class="card"><p>مفيش دراسة حالة مكتوبة، والتعرض للشاشات مش متسجل.</p>'+add("＋ ضيف دراسة الحالة")+'</div>');
+      '<div class="card"><p>مفيش دراسة حالة مكتوبة، والتعرض للشاشات مش متسجل.</p>'+add("＋ ضيف دراسة الحالة","case")+'</div>');
     /* سطر مصدر واحد للقسم كله، بس لو مفيش ملاحظات قديمة ممكن يتفهم إنه بتاعها */
     const one=facts.length&&!old&&this.oneSource(facts),from=x=>one?'':this.source(x);
     const typed=s=>'<p class="kf-typed">'+E(s)+'</p>';
@@ -287,7 +296,7 @@ const ChildFile={
     const note=([f,label])=>{const values=facts.filter(x=>x.f===f);
       return values.length?block(f,label,values.map(x=>'<div>'+typed(x.v)+from(x)+'</div>').join("")):''};
     const screens=x=>{
-      if(!x)return '<p>مش متسجل.</p>'+add("＋ سجّل التعرض للشاشات");
+      if(!x)return '<p>مش متسجل.</p>'+add("＋ سجّل التعرض للشاشات","screens");
       const on=this.SCREENS.filter(([f])=>x.v[f]).map(([,label])=>'<bdi>'+label+'</bdi>').join("، ");
       return (on?'<p><b>'+on+'</b></p>':'')+(x.v.note?typed(x.v.note):'')+from(x)};
     const [ref,...others]=this.NOTES,rest=others.map(note).filter(Boolean);

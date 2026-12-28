@@ -408,8 +408,11 @@ Views.childform=async(v,[mode,id,part])=>{
   UI.$("#cfPhoto").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{c.photo=await Act.resizePhoto(f);UI.$("#cfAv").innerHTML=UI.avatar(c,88);v.querySelector('[data-a="photoRm"]').hidden=false}catch(err){UI.toast("تعذّر قراءة الصورة.","bad")}};
   if(typeof Voice!=="undefined")Voice.decorate(v);
   UI.cfDraft=ChildFile.keepDraft(v.querySelector("#cfCard"),key);const restored=UI.cfDraft.restored,fold=v.querySelector("#cfCase");
-  if(part==="case"||restored.some(b=>fold.contains(b)))fold.open=true;
-  if(part==="case"){UI.keepScroll=true;fold.scrollIntoView()} /* keepScroll: الرسم ما يطلعش لأول الصفحة */
+  if(part==="case"||part==="screens"||restored.some(b=>fold.contains(b)))fold.open=true;
+  const spot=ChildFile.SPOTS.get(part);
+  if(part==="case"||spot)UI.keepScroll=true; /* keepScroll: الرسم ما يطلعش لأول الصفحة */
+  if(part==="case")fold.scrollIntoView();
+  else if(spot){const el=v.querySelector(spot);ChildFile.bring(el.closest("label")||el)}
 };
 
 /* ---------------- محرر الخطة (يدوي) — كل حفظ = إصدار جديد، والجلسات لا تتأثر ---------------- */
