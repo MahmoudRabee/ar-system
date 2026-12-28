@@ -794,5 +794,5 @@ async function boot(){
   if(typeof Sync!=="undefined")Sync.init().catch(e=>console.warn("sync init",e));
   if(window.isSecureContext&&/^https?:$/.test(location.protocol)&&"serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
-window.ARST={APP,U,DB,Store,Meta,Repo,Sec,Codec,Domains,UTP,Importers,ImportApply,MasterFile,Dups,Backup,Progress,Ident,Reports,Exporter,UI,Views,Form,PE,Act,Lock,Idle,Library,SessInfo};
+window.ARST={APP,U,DB,Store,Meta,Repo,Sec,Codec,Domains,UTP,Importers,ImportApply,MasterFile,Dups,Backup,Progress,Ident,Reports,Exporter,UI,Views,ChildFile,Form,PE,Act,Lock,Idle,Library,SessInfo};
 /* boot() بيتنادى في آخر الملف المجمّع (بعد sync.js) — شوف build.py */

@@ -45,7 +45,7 @@ def build():
     a = json.load(open(ASSETS))
     b64 = {k: a["b64"][k] for k in ("icon", "mark", "sig")}
     css = read(os.path.join(SRC, "styles.css"))
-    js = [read(os.path.join(SRC, f)) for f in ("core.js", "ui1.js", "reports.js", "ui2.js", "voice.js", "sync.js")]
+    js = [read(os.path.join(SRC, f)) for f in ("core.js", "ui1.js", "childfile.js", "reports.js", "ui2.js", "voice.js", "sync.js")]
     if CHANNEL != "release":
         for pat, sub in ISOLATE:   # (names chosen so they don't shadow the assets dict «a» used by the template)
             n = sum(x.count(pat) for x in js); assert n >= 1, "isolation pattern not found: " + pat
@@ -126,6 +126,9 @@ const AR_B64=Object.freeze({json.dumps(b64)});
 </script>
 <script>
 {js[5]}
+</script>
+<script>
+{js[6]}
 </script>
 <script>boot();</script>
 </body>
