@@ -384,6 +384,7 @@ Views.childform=async(v,[mode,id,part])=>{
   const isNew=mode!=="edit",c0=isNew?{id:"ch-"+U.uuid(),name:"",dob:"",sex:"",label:"",notes:"",photo:"",aliases:[]}:Repo.children.get(id);
   if(!c0){v.innerHTML='<div class="card"><p>الطفل غير موجود.</p></div>';return}
   const key=isNew?"new":c0.id,draft=ChildFile.drafts.get(key);
+  if(draft)ChildFile.drawnAt=performance.now(); /* الكارت أو سطر «امسحه» هيترسم دلوقتي */
   if(isNew&&draft&&!ChildFile.resume){UI.cf=null;v.innerHTML=ChildFile.askCard(draft.boxes);return}
   const c=Object.assign({},c0);UI.cf=c;
   const saved=f=>(ChildFile.field(c.file,f)||{}).v||"";
@@ -665,8 +666,8 @@ const Act={
   resizePhoto(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{const S=256,c=document.createElement("canvas");c.width=S;c.height=S;const x=c.getContext("2d"),s=Math.min(im.naturalWidth,im.naturalHeight);
       x.fillStyle="#fff";x.fillRect(0,0,S,S);x.drawImage(im,(im.naturalWidth-s)/2,(im.naturalHeight-s)/2,s,s,0,0,S,S);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",.85))};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("IMG"))};im.src=url})},
   photoRm(el){if(UI.cf){UI.cf.photo="";UI.$("#cfAv").innerHTML=UI.avatar(UI.cf,88);el.hidden=true}},
-  cfGo(){ChildFile.resume=true;UI.render();ChildFile.resume=false}, /* الفورم بيقرا العلامة أول ما يتنادى. لو العنوان كان اتغير، ما تفضلش للمرة الجاية */
-  cfDrop(el){ChildFile.drafts.delete(el.dataset.key);UI.render()},
+  cfGo(){if(ChildFile.justDrawn())return;ChildFile.resume=true;UI.render();ChildFile.resume=false}, /* الفورم بيقرا العلامة أول ما يتنادى. لو العنوان كان اتغير، ما تفضلش للمرة الجاية */
+  cfDrop(el){if(ChildFile.justDrawn())return;ChildFile.drafts.delete(el.dataset.key);UI.render()},
   async saveChild(el){const c=UI.cf;if(!c)return;const g=id=>(UI.$(id)||{}).value||"";c.name=g("#cfName").trim();c.dob=g("#cfDob");c.sex=g("#cfSex");c.label=g("#cfLabel").trim();c.notes=g("#cfNotes");
     c.schedule={days:[...document.querySelectorAll("#cfDays input:checked")].map(x=>+x.value).sort(),time:g("#cfTime")};if(!c.schedule.days.length&&!c.schedule.time)delete c.schedule;
     if(!c.name){UI.toast("اكتب اسم الطفل.","warn");UI.$("#cfName").focus();return}const isNew=el.dataset.new==="1";

@@ -31,13 +31,13 @@ class CardTest(AppTest):
     def go_on(self, p):
         """Tap «كمّل…» if the card is there, the way a person who isn't done with this child would."""
         if p.locator(ON).count():
-            p.click(ON)
+            self.tap(p, ON)
 
     def second_child_is_clean(self, p, name="ولد تاني"):
         """Start the next child and save them: nothing of the first one may be in the stored record."""
         carded = p.locator(FRESH).count()
         if carded:
-            p.click(FRESH)
+            self.tap(p, FRESH)
         self.fill(p, cfName=name)
         p.click("[data-a=saveChild]")
         p.wait_for_function("()=>location.hash.startsWith('#/child/')")
@@ -115,6 +115,7 @@ class CardTest(AppTest):
     def test_continue_tapped_while_the_card_is_being_left(self):
         p = self.open(NEW)
         self.first(p, cfName="طفل أول", cfDx="تشخيص الأول")
+        self.settle(p)
         # the address has changed and the next page isn't drawn yet, so the card is still there to tap
         self.js(p, "()=>{location.hash='#/';document.querySelector('[data-a=cfGo]').click()}")
         p.wait_for_function("()=>{if(document.querySelector('.cf-ask,#cfCard'))return false;%s}" % DRAWN)
@@ -131,7 +132,7 @@ class CardTest(AppTest):
         self.away(p)
         self.assertEqual((p.locator("#cfName").count(), self.js(p, "ARST.UI.cf||null")), (0, None))
         for _ in ("first time", "left again"):
-            p.click(ON)
+            self.tap(p, ON)
             self.assertEqual(p.locator(CARD).count(), 0)
             for box, value in dict(TEXT, cfName="طفل أول", **CHOICES).items():
                 self.assertEqual(p.input_value("#" + box), value, box)
@@ -142,7 +143,7 @@ class CardTest(AppTest):
             self.assertEqual(p.inner_text(".cf-draft span"), LINE)
             self.away(p)
             self.assertEqual((p.locator(CARD).count(), p.locator("#cfName").count()), (1, 0))
-        p.click(ON)
+        self.tap(p, ON)
         c = self.stored(p, self.save(p))
         self.assertEqual((c["name"], c["dob"], c["sex"], c["label"], c["notes"], c["schedule"]),
                          ("طفل أول", "2020-03-05", "m", "مجموعة الأول", "ملاحظة الأول", {"days": [0, 2], "time": "10:30"}))
@@ -175,10 +176,10 @@ class CardTest(AppTest):
         self.go(p, "#/")
         p.go_back()
         self.shows_card(p, "back")
-        p.click(ON)
+        self.tap(p, ON)
         self.js(p, "h=>ARST.UI.go(h)", NEW)
         self.shows_card(p, "UI.go to the same address")
-        p.click(ON)
+        self.tap(p, ON)
         self.locked(p)
         self.shows_card(p, "after the lock")
         self.locked(p)
@@ -209,10 +210,10 @@ class CardTest(AppTest):
     def test_name_typed_over_is_the_one_said(self):
         p = self.open(NEW)
         self.first(p, cfName="طفل أول")
-        p.click(ON)
+        self.tap(p, ON)
         self.first(p, cfName="ولد تاني")
         self.assertEqual(self.said(p), NAMED % "ولد تاني")
-        p.click(ON)
+        self.tap(p, ON)
         self.first(p, cfName="", cfDx="تشخيص")
         self.assertEqual(self.said(p), UNNAMED % "تشخيص")
         self.assertEqual(p.locator(CARD + " button").first.inner_text(), "كمّل اللي بدأته")
@@ -222,7 +223,7 @@ class CardTest(AppTest):
         self.first(p, cfScr="ساعتين", cfRef="<i>إحالة</i>", cfDob="2020-03-05", cfSex="m", cfTime="10:30")
         self.assertEqual(self.said(p), UNNAMED % "<i>إحالة</i>")
         self.assertEqual(p.locator(CARD + " i").count(), 0)
-        p.click(ON)
+        self.tap(p, ON)
         self.first(p, cfDx="تشخيص")          # typed later, but higher up in the form
         self.assertEqual(self.said(p), UNNAMED % "تشخيص")
 
@@ -231,7 +232,7 @@ class CardTest(AppTest):
         sixty = "ط" * 59 + "😀"          # the 60th character takes two UTF-16 units
         self.first(p, cfDx=sixty)
         self.assertEqual(self.said(p), UNNAMED % sixty)
-        p.click(ON)
+        self.tap(p, ON)
         self.first(p, cfDx=sixty + "زيادة")
         self.assertEqual(self.said(p), UNNAMED % (sixty + "…"))
 
@@ -254,7 +255,7 @@ class CardTest(AppTest):
         p.click(CARD + " a.back")
         p.wait_for_function("()=>location.hash==='#/'&&!document.querySelector('.cf-ask')")
         self.go(p, NEW)
-        p.click(ON)
+        self.tap(p, ON)
         self.assertEqual((p.input_value("#cfName"), p.input_value("#cfDx")), ("طفل أول", "تشخيص الأول"))
 
     def test_starting_another_drops_the_text(self):
@@ -262,7 +263,7 @@ class CardTest(AppTest):
         self.child(p, name="طفل محفوظ")
         self.go(p, NEW)
         self.first(p, cfName="طفل أول", cfDx="تشخيص الأول")
-        p.click(FRESH)
+        self.tap(p, FRESH)
         self.assertEqual((p.locator(CARD).count(), p.locator(".cf-draft").count(),
                           p.input_value("#cfName"), p.input_value("#cfDx")), (0, 0, "", ""))
         p.click("#cfCard a.back")
@@ -270,6 +271,94 @@ class CardTest(AppTest):
         p.click("#view a[href='%s']" % NEW)
         p.wait_for_selector("#cfName")
         self.assertEqual(p.locator(CARD).count(), 0)
+
+    # ----- the second tap of a double tap lands on what the first one has just drawn -----
+
+    def touch(self):
+        """A 360x740 touch screen with a few saved children, so «المزيد» is as long as in real use."""
+        ctx = self._browser.new_context(service_workers="block", viewport={"width": 360, "height": 740},
+                                        has_touch=True, is_mobile=True)
+        ctx.route("**/*", self._block)
+        self._contexts.append(ctx)
+        p = self.open(ctx=ctx)
+        for name in ("محفوظ أ", "محفوظ ب", "محفوظ ت"):
+            self.child(p, name=name)
+        return p
+
+    def middle(self, p, selector):
+        b = p.locator(selector).bounding_box()
+        return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+
+    def double_tap(self, p, x, y):
+        p.touchscreen.tap(x, y)
+        p.wait_for_timeout(130)
+        p.touchscreen.tap(x, y)
+        p.wait_for_timeout(200)
+
+    def double_tap_the_tile_over(self, p, button):
+        """In «المزيد», scroll the new-child tile to where the card will draw `button`, and tap it twice."""
+        self.go(p, NEW)
+        target = p.locator(button).bounding_box()
+        self.go(p, "#/more")
+        tile = "#view a[href='%s']" % NEW
+        self.js(p, "y=>scrollBy(0,y)", self.middle(p, tile)[1] - (target["y"] + target["height"] / 2))
+        x, y = self.middle(p, tile)
+        self.assertTrue(target["y"] < y < target["y"] + target["height"], "the tile can't be put over the button")
+        self.double_tap(p, x, y)
+
+    def typed_and_left(self, p):
+        self.go(p, NEW)
+        self.first(p, cfDx="تشخيص الأول")
+
+    def test_double_tap_on_the_tile_does_not_continue(self):
+        p = self.touch()
+        self.typed_and_left(p)
+        self.double_tap_the_tile_over(p, ON)
+        self.second_child_is_clean(p)
+
+    def test_double_tap_on_the_tile_does_not_erase(self):
+        p = self.touch()
+        self.typed_and_left(p)
+        self.double_tap_the_tile_over(p, FRESH)
+        self.assertEqual((p.locator(CARD).count(), self.js(p, "ARST.ChildFile.drafts.has('new')")), (1, True))
+        self.tap(p, FRESH)          # later it works
+        self.assertEqual((p.input_value("#cfDx"), self.js(p, "ARST.ChildFile.drafts.has('new')")), ("", False))
+
+    def test_double_tap_on_continue_does_not_erase(self):
+        p = self.touch()
+        self.typed_and_left(p)
+        go = p.locator(ON).bounding_box()
+        self.tap(p, ON)
+        wipe = p.locator(".cf-draft [data-a=cfDrop]").bounding_box()
+        x = (max(go["x"], wipe["x"]) + min(go["x"] + go["width"], wipe["x"] + wipe["width"])) / 2
+        y = (max(go["y"], wipe["y"]) + min(go["y"] + go["height"], wipe["y"] + wipe["height"])) / 2
+        for box in (go, wipe):
+            self.assertTrue(box["x"] < x < box["x"] + box["width"] and box["y"] < y < box["y"] + box["height"],
+                            "the two buttons don't overlap")
+        self.away(p)
+        self.settle(p)
+        self.double_tap(p, x, y)
+        self.assertEqual((p.locator(CARD).count(), p.input_value("#cfDx")), (0, "تشخيص الأول"))
+        self.settle(p)
+        p.touchscreen.tap(x, y)          # the same place, later
+        p.wait_for_function("()=>!document.querySelector('.cf-draft')")
+        self.assertEqual(p.input_value("#cfDx"), "")
+
+    def test_erase_on_the_edit_form_waits_too(self):
+        p = self.touch()
+        form = "#/childform/edit/" + self.child(p, name="طفل أول")
+        self.go(p, form)
+        self.fill(p, cfDx="تشخيص")
+        self.away(p, form)
+        erase = ".cf-draft [data-a=cfDrop]"
+        x, y = self.middle(p, erase)
+        p.touchscreen.tap(x, y)
+        p.wait_for_timeout(200)
+        self.assertEqual((p.locator(erase).count(), p.input_value("#cfDx")), (1, "تشخيص"))
+        self.settle(p)
+        p.touchscreen.tap(x, y)
+        p.wait_for_function("()=>!document.querySelector('.cf-draft')")
+        self.assertEqual(p.input_value("#cfDx"), "")
 
 
 if __name__ == "__main__":

@@ -98,6 +98,16 @@ class AppTest(unittest.TestCase):
         p.set_viewport_size({"width": 360, "height": 740})
         return p
 
+    def settle(self, page):
+        """The buttons that keep or drop unsaved text ignore a tap for 600 ms after they are drawn."""
+        page.wait_for_timeout(650)
+
+    def tap(self, page, selector):
+        """Tap one of those buttons the way a person would: not the moment it appears."""
+        page.wait_for_selector(selector)          # after an unlock it is drawn a moment later
+        self.settle(page)
+        page.click(selector)
+
     def js(self, page, code, arg=None):
         return page.evaluate(code, arg)
 

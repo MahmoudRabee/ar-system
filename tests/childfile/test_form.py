@@ -96,7 +96,7 @@ class FormTest(AppTest):
         self.assertEqual((p.locator(".cf-draft").count(), p.input_value("#cfDx")), (0, ""))
         self.fill(p, cfRef="كلام القديم")
         self.leave_and_open(p, "#/childform/new")
-        p.click("[data-a=cfGo]")
+        self.tap(p, "[data-a=cfGo]")
         self.assertEqual((p.input_value("#cfDx"), p.input_value("#cfRef")), ("كلام الجديد", ""))
         self.leave_and_open(p, edit)
         self.assertEqual((p.input_value("#cfDx"), p.input_value("#cfRef")), ("", "كلام القديم"))
@@ -133,9 +133,9 @@ class FormTest(AppTest):
         lock = lambda: self.js(p, "()=>{ARST.UI.$('#view').innerHTML='';return ARST.UI.render()}")          # what the auto-lock does to the page
         for away in (leave, lock):
             away()
-            p.click("[data-a=cfGo]")
+            self.tap(p, "[data-a=cfGo]")
             self.assertEqual((p.input_value("#cfName"), p.input_value("#cfRef")), ("طفل تجربة", "كلام طويل"))
-        p.click("[data-a=cfDrop]")
+        self.tap(p, "[data-a=cfDrop]")
         self.assertEqual(p.input_value("#cfRef"), "")
         self.assertEqual(self.js(p, "ARST.Repo.childList().length"), 0)
 
@@ -227,7 +227,7 @@ class FormTest(AppTest):
         a, _, _ = self.two_tabs(dict(cfDx="من تبويب أ"), dict(cfDx=""), file={"dx": self.hand("قديم")})
         self.assertEqual(self.said(a, "cfDx"), EMPTIED)
         self.assertEqual(a.locator(".cf-was").count(), 1)
-        a.click("[data-a=cfDrop]")
+        self.tap(a, "[data-a=cfDrop]")
         self.assertEqual((a.locator(".cf-was").count(), self.said(a, "cfDx")), (0, ""))
 
     def test_no_line_when_another_box_changed(self):
@@ -262,7 +262,7 @@ class FormTest(AppTest):
         p.fill("#lkIn", password)
         self.assertEqual(p.locator("#cfRef").count(), 0)          # the form really left the page
         p.click("#lkGo")
-        p.click("[data-a=cfGo]")
+        self.tap(p, "[data-a=cfGo]")
         self.assertEqual(p.input_value("#cfRef"), "كلام قبل القفل")
 
     # ----- an offer on the child page opens the form at what it offers -----
