@@ -70,6 +70,36 @@ class FormTest(AppTest):
         remove.click()
         self.assertFalse(remove.is_visible())
 
+    def test_specialist_chosen_on_the_device_is_stored(self):
+        p = self.open()
+        me = self.js(p, "async()=>{const s=await Staff.add('أخصائي وهمي','specialist',true);return {id:s.id,name:s.name}}")
+        self.go(p, "#/childform/new")
+        self.fill(p, cfName="طفل تجربة", cfDx="تشخيص")
+        self.assertEqual(self.stored(p, self.save(p))["file"]["dx"]["by"], me)
+
+    def test_line_breaks_in_typed_text_are_kept(self):
+        text = "سطر أول\n\nسطر تالت"
+        p = self.open("#/childform/new")
+        self.fill(p, cfName="طفل تجربة", cfRef=text)
+        cid = self.save(p)
+        self.assertEqual(self.stored(p, cid)["file"]["ref"]["v"], text)
+        self.assertIn(text, p.inner_text("[data-note=ref]"))
+        self.go(p, "#/childform/edit/" + cid)
+        self.assertEqual(p.input_value("#cfRef"), text)
+
+    def test_new_and_edit_forms_keep_their_own_unsaved_text(self):
+        p = self.open()
+        edit = "#/childform/edit/" + self.child(p, name="طفل أول")
+        self.go(p, "#/childform/new")
+        self.fill(p, cfDx="كلام الجديد")
+        self.leave_and_open(p, edit)
+        self.assertEqual((p.locator(".cf-draft").count(), p.input_value("#cfDx")), (0, ""))
+        self.fill(p, cfRef="كلام القديم")
+        self.leave_and_open(p, "#/childform/new")
+        self.assertEqual((p.input_value("#cfDx"), p.input_value("#cfRef")), ("كلام الجديد", ""))
+        self.leave_and_open(p, edit)
+        self.assertEqual((p.input_value("#cfDx"), p.input_value("#cfRef")), ("", "كلام القديم"))
+
     def test_half_typed_date_is_refused(self):          # Review Focus 2
         p = self.open("#/childform/new")
         self.fill(p, cfName="طفل تجربة")
