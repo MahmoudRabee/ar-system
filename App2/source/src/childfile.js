@@ -110,7 +110,7 @@ const ChildFile={
     if(ids.length)box.setAttribute("aria-describedby",ids.join(" "));else box.removeAttribute("aria-describedby")},
 
   /* ---------- كلام لسه ما اتحفظش: في الذاكرة بس، عمره ما يتكتب على الجهاز ---------- */
-  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها}}} */
+  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها}}, name: اسم الطفل الجديد في السطر} */
   /* سطر تحت خانة قيمتها المحفوظة اتغيّرت بعد ما الكلام اتكتب. aria-hidden علشان ما يدخلش في اسم الخانة، وبيتقري كوصف ليها */
   changed(box,saved){
     const shown=!saved?"":box.type==="date"?U.fmtDate(saved):box.tagName==="SELECT"?[...box.options].find(o=>o.value===saved).text:saved;
@@ -122,8 +122,10 @@ const ChildFile={
   keepDraft(card,key){
     const boxes=[...card.querySelectorAll("input:not([type=file]),textarea,select")].map(b=>[b.id||"day"+b.value,b]);
     const prop=b=>b.type==="checkbox"?"checked":"value",base=new Map(boxes.map(([k,b])=>[k,b[prop(b)]]));
-    const store=now=>{if(Object.keys(now).length)this.drafts.set(key,{boxes:now});else this.drafts.delete(key)};
-    const saved=(this.drafts.get(key)||{}).boxes||{},over=new Map(base),back={},restored=[];
+    const draft=this.drafts.get(key)||{},saved=draft.boxes||{},over=new Map(base),back={},restored=[];
+    let name=draft.name;
+    /* لو مفيش حاجة لسه ما اتحفظتش، الاسم المتثبت بيتنسي معاها */
+    const store=now=>{if(Object.keys(now).length)this.drafts.set(key,{boxes:now,name});else{this.drafts.delete(key);name=undefined}};
     for(const [k,b] of boxes){
       if(!(k in saved))continue;
       b[prop(b)]=saved[k].v;

@@ -97,16 +97,27 @@ class FormTest(AppTest):
     def test_notice_names_the_child_it_was_typed_for(self):
         name = "طفل <b>" + "ط" * 80          # code-like, and one very long word
         p = self.open("#/childform/new")
-        self.fill(p, cfRef="ملاحظة")
+        self.fill(p, cfName=name, cfN2="ولادة الطفل الأول")
         self.leave_and_open(p, "#/childform/new")
-        self.assertEqual(p.inner_text(".cf-draft span"), "ده اللي كتبته ولسه ما اتحفظش.")          # no name typed
-        self.fill(p, cfName=name)
-        self.leave_and_open(p, "#/childform/new")
-        for _ in ("as opened", "after another name is typed"):
+        for _ in ("as opened", "after another name is typed over it"):
             self.assertEqual(p.inner_text(".cf-draft span"), "ده اللي كتبته عن «%s» ولسه ما اتحفظش." % name)
             self.assertEqual(p.inner_text(".cf-draft bdi"), name)
             self.fill(p, cfName="طفل تاني")
+            self.leave_and_open(p, "#/childform/new")
         self.assertEqual(self.js(p, "document.documentElement.scrollWidth-document.documentElement.clientWidth"), 0)
+        p.click("[data-a=cfDrop]")          # a fresh start takes the next name
+        self.fill(p, cfName="طفل تاني")
+        self.leave_and_open(p, "#/childform/new")
+        self.assertIn("«طفل تاني»", p.inner_text(".cf-draft span"))
+
+    def test_notice_stays_without_a_name_when_none_was_typed(self):
+        p = self.open("#/childform/new")
+        self.fill(p, cfRef="ملاحظة")
+        self.leave_and_open(p, "#/childform/new")
+        for _ in ("as opened", "after a name is typed"):
+            self.assertEqual(p.inner_text(".cf-draft span"), "ده اللي كتبته ولسه ما اتحفظش.")
+            self.fill(p, cfName="طفل تاني")
+            self.leave_and_open(p, "#/childform/new")
 
     def test_unsaved_text_stays_with_its_own_child(self):
         p = self.open()

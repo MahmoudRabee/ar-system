@@ -386,10 +386,13 @@ Views.childform=async(v,[mode,id,part])=>{
   const c=Object.assign({},c0);UI.cf=c;
   const key=isNew?"new":c.id,file=c.file||{},saved=f=>file[f]&&file[f].v||"";
   const date=(id,label,val)=>'<div class="cf-d"><label class="f">'+label+'<input id="'+id+'" type="date" value="'+E(val)+'" max="'+U.today()+'"></label></div>';
-  const typedFor=isNew?((((ChildFile.drafts.get(key)||{}).boxes||{}).cfName||{}).v||"").trim():""; /* المسودة الجديدة ممكن تكون لطفل تاني، فلازم تقول اسمه */
+  /* المسودة الجديدة ممكن تكون لطفل تاني، فلازم تقول اسمه. الاسم بيتثبت أول ما الكلام يرجع، علشان ما يتبدلش باسم اتكتب فوقه */
+  const draft=ChildFile.drafts.get(key);
+  if(draft&&isNew&&draft.name===undefined)draft.name=((draft.boxes.cfName||{}).v||"").trim();
+  const typedFor=draft&&draft.name||"";
   v.innerHTML='<div class="card" id="cfCard"><a class="back" href="'+(isNew?"#/":"#/child/"+encodeURIComponent(c.id))+'">→ رجوع</a><h1>'+(isNew?"طفل جديد":"بيانات "+E(c.name))+'</h1>'
    +'<div class="cf-photo"><span id="cfAv">'+UI.avatar(c,88)+'</span><div class="row"><label class="btn sm ghost filebtn">📷 صورة<input type="file" id="cfPhoto" accept="image/*"></label><button type="button" class="btn sm ghost" data-a="photoRm"'+(c.photo?'':' hidden')+'>إزالة الصورة</button></div></div>'
-   +(ChildFile.drafts.has(key)?'<div class="cf-draft" role="status"><span>ده اللي كتبته'+(typedFor?' عن «<bdi>'+E(typedFor)+'</bdi>»':'')+' ولسه ما اتحفظش.</span><button type="button" class="btn ghost" data-a="cfDrop" data-key="'+E(key)+'">امسحه</button></div>':'')
+   +(draft?'<div class="cf-draft" role="status"><span>ده اللي كتبته'+(typedFor?' عن «<bdi>'+E(typedFor)+'</bdi>»':'')+' ولسه ما اتحفظش.</span><button type="button" class="btn ghost" data-a="cfDrop" data-key="'+E(key)+'">امسحه</button></div>':'')
    +'<p class="muted">الاسم بس هو اللي لازم. الباقي اختياري، وتقدر تكمّله بعدين.</p>'
    +'<div class="grid2"><label class="f wide">اسم الطفل *<input id="cfName" value="'+E(c.name)+'" maxlength="100" required></label>'+date("cfDob","تاريخ الميلاد",c.dob)+date("cfJoined","تاريخ الالتحاق بالمركز",saved("joined"))
    +ChildFile.area("cfDx","التشخيص",saved("dx"),150)
@@ -398,7 +401,7 @@ Views.childform=async(v,[mode,id,part])=>{
    +'<div class="f"><span>أيام الجلسات (لقائمة أطفال اليوم)</span><div class="chips wrap" id="cfDays">'+UI.WEEK.map(([d,t])=>'<label class="chip sm"><input type="checkbox" value="'+d+'"'+((c.schedule&&c.schedule.days||[]).includes(d)?" checked":"")+'> '+t+'</label>').join("")+'</div></div>'
    +'<label class="f">ميعاد الجلسة (اختياري)<input id="cfTime" type="time" value="'+E(c.schedule&&c.schedule.time||"")+'"></label>'
    +'<label class="f">ملاحظات عن الطفل<textarea id="cfNotes" rows="3" maxlength="2000">'+E(c.notes||"")+'</textarea></label>'
-   +ChildFile.formHtml(c,(Repo.activePlan.get(c.id)||{}).plan,(ChildFile.drafts.get(key)||{}).boxes)
+   +ChildFile.formHtml(c,(Repo.activePlan.get(c.id)||{}).plan,(draft||{}).boxes)
    +(!isNew?'<p class="muted small">المعرّف الثابت: <code dir="ltr">'+E(c.id)+'</code>'+((c.aliases||[]).length?' · معرّفات مرتبطة: <code dir="ltr">'+E(c.aliases.join(", "))+'</code>':'')+'</p>':'')
    +'<div class="row"><button class="btn big" data-a="saveChild" data-new="'+(isNew?1:0)+'">💾 حفظ</button>'+(!isNew?'<button class="btn ghost danger" data-a="delChild" data-id="'+E(c.id)+'">🗑️ نقل لسلة المحذوفات</button>':'')+'</div></div>';
   UI.$("#cfPhoto").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{c.photo=await Act.resizePhoto(f);UI.$("#cfAv").innerHTML=UI.avatar(c,88);v.querySelector('[data-a="photoRm"]').hidden=false}catch(err){UI.toast("تعذّر قراءة الصورة.","bad")}};
