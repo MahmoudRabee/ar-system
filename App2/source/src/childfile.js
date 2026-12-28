@@ -21,14 +21,26 @@ const ChildFile={
     const flat=s=>String(s||"").replace(/[^\S\n]+/g," ").replace(/ ?\n ?/g,"\n").trim();
     return typeof a==="string"||typeof b==="string"?flat(a)===flat(b)
       :["tv","mob","pc"].every(k=>!!a[k]===!!b[k])&&flat(a.note)===flat(b.note)},
-  /* التاريخ واسم الأخصائي بيتغيروا مع تغيير حقيقي بس. خانة مش موجودة في typed بتفضل زي ما هي */
+  /* الخانة المحفوظة لو شكلها سليم، وإلا null. القراءة من child.file بتعدي من هنا، علشان سجل شكله غلط ما يقفلش صفحة */
+  field(file,f){
+    const x=file&&file[f],v=x&&x.v;
+    if(f==="scr"){
+      if(!v||typeof v!=="object")return null;
+      const s=this.value(f,{...v,note:typeof v.note==="string"?v.note:""});
+      return s?{...x,v:s}:null}
+    if(typeof v!=="string"||!v.trim())return null;
+    return f!=="joined"||this.realDate(v)?x:null},
+  realDate(d){const t=new Date(d+"T00:00:00Z");return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(t)&&t.toISOString().slice(0,10)===d},
+  /* التاريخ واسم الأخصائي بيتغيروا مع تغيير حقيقي بس. خانة مش موجودة في typed بتفضل زي ما هي.
+     قيمة محفوظة ما تتقريش: بتفضل زي ما هي لو خانتها فاضية، وبتتبدل لو اتكتب فيها */
   stamp(old,typed){
-    const out=Object.assign({},old),at=U.now(),by=Staff.stamp();
+    const out=old&&typeof old==="object"?{...old}:{},at=U.now(),by=Staff.stamp();let wrote=false;
     for(const [f,x] of Object.entries(typed||{})){
-      const v=this.value(f,x);
-      if(v===null)delete out[f];
-      else if(!out[f]||!this.same(out[f].v,v))out[f]={v,src:"hand",at,by};
+      const v=this.value(f,x),was=this.field(out,f);
+      if(v===null){if(was)delete out[f]}
+      else if(!was||!this.same(was.v,v)){out[f]={v,src:"hand",at,by};wrote=true}
     }
+    if(!wrote&&old!==undefined&&(!old||typeof old!=="object"))return old;
     return Object.keys(out).length?out:undefined},
 
   /* ملاحظات التقييم بتتعرف من عنوانها مش من ترتيبها، وبتتقري من التقييم من غير ما تتنسخ */
@@ -47,12 +59,14 @@ const ChildFile={
 
   /* المعلومات بترتيب NOTES وبعدها الشاشات. لو الخانة فيها قيمة من التقييم وقيمة مكتوبة، الاتنين بيرجعوا */
   facts(child,plan){
-    const a=plan&&plan.assessment,test=this.fromAssessment(a),file=child&&child.file||{},out=[];
+    const a=plan&&plan.assessment,test=this.fromAssessment(a),file=child&&child.file,out=[];
     for(const [f,label] of this.NOTES){
+      const hand=this.field(file,f);
       if(test[f])out.push({f,label,v:test[f],src:"test",at:a.date||""});
-      if(file[f])out.push({f,label,v:file[f].v,src:"hand",at:file[f].at});
+      if(hand)out.push({f,label,v:hand.v,src:"hand",at:hand.at});
     }
-    if(file.scr)out.push({f:"scr",label:"التعرض للشاشات",v:file.scr.v,src:"hand",at:file.scr.at});
+    const scr=this.field(file,"scr");
+    if(scr)out.push({f:"scr",label:"التعرض للشاشات",v:scr.v,src:"hand",at:scr.at});
     return out},
 
   /* التاريخ اللي بيظهر، أو "" لو مش معروف */
@@ -68,9 +82,9 @@ const ChildFile={
   area(id,label,v,max){return '<label class="f wide">'+label+'<textarea id="'+id+'" rows="2" maxlength="'+max+'">'+E(v||"")+'</textarea></label>'},
   /* الجزء المطوي: دراسة الحالة والشاشات. ملاحظة التقييم للقراءة بس، وخانتها بتظهر لو فيه كلام مكتوب بالإيد (محفوظ أو لسه) */
   formHtml(child,plan,draft={}){
-    const file=child.file||{},a=plan&&plan.assessment,test=this.fromAssessment(a);
-    const s=file.scr&&file.scr.v||{};
-    const notes=this.NOTES.map(([f,label])=>{const id=this.BOXES[f],hand=file[f]&&file[f].v;
+    const a=plan&&plan.assessment,test=this.fromAssessment(a);
+    const s=(this.field(child.file,"scr")||{}).v||{};
+    const notes=this.NOTES.map(([f,label])=>{const id=this.BOXES[f],hand=(this.field(child.file,f)||{}).v;
       return (test[f]?'<div class="cf-ro" data-ro="'+f+'"><b>'+label+'</b><p>'+E(test[f])+'</p><p class="muted small">'+E(this.sourceText({src:"test",at:a.date||""}))+'</p></div>':'')
         +(!test[f]||hand||id in draft?this.area(id,label,hand,600):'')}).join("");
     return '<details id="cfCase"><summary><h2>دراسة الحالة والتعرض للشاشات</h2></summary>'
@@ -166,18 +180,18 @@ const ChildFile={
   source(x,word){return '<p class="muted small kf-src src">'+E(this.sourceText(x,word))+'</p>'},
 
   who(c,plan){
-    const id=encodeURIComponent(c.id),file=c.file||{},a=plan&&plan.assessment,sch=c.schedule||{};
-    const days=UI.WEEK.filter(([d])=>(sch.days||[]).includes(d)).map(x=>x[1]).join("، ");
+    const id=encodeURIComponent(c.id),dx=this.field(c.file,"dx"),joined=this.field(c.file,"joined"),a=plan&&plan.assessment,sch=c.schedule||{};
+    const days=UI.WEEK.filter(([d])=>UTP.arr(sch.days).includes(d)).map(x=>x[1]).join("، ");
     const when=days?"أيام الجلسات: "+days+(sch.time?" · الميعاد "+sch.time:""):sch.time?"ميعاد الجلسة: "+sch.time:"";
     const date=a?this.shownDate({at:a.date}):"";
     const kind=a?"مرتبط بتقييم"+(date?" "+date:""):c.source?"ملف جاي من استيراد":"ملف مكتوب بالإيد";
     const facts=[];
-    if(file.dx)facts.push({t:"التشخيص",v:E(file.dx.v),x:file.dx});
-    if(file.joined){const s=this.since(file.joined.v);
-      facts.push({t:"الالتحاق بالمركز",v:E(U.fmtDate(file.joined.v))+(s?' <span class="nowrap">('+E(s)+')</span>':''),x:file.joined})}
+    if(dx)facts.push({t:"التشخيص",v:E(dx.v),x:dx});
+    if(joined){const s=this.since(joined.v);
+      facts.push({t:"الالتحاق بالمركز",v:E(U.fmtDate(joined.v))+(s?' <span class="nowrap">('+E(s)+')</span>':''),x:joined})}
     const one=facts.length&&this.oneSource(facts.map(f=>f.x));
-    const offer=!file.dx&&!file.joined?"＋ ضيف التشخيص وتاريخ الالتحاق بالمركز":!file.dx?"＋ ضيف التشخيص"
-      :!file.joined?"＋ ضيف تاريخ الالتحاق بالمركز":"عدّل بيانات الطفل";
+    const offer=!dx&&!joined?"＋ ضيف التشخيص وتاريخ الالتحاق بالمركز":!dx?"＋ ضيف التشخيص"
+      :!joined?"＋ ضيف تاريخ الالتحاق بالمركز":"عدّل بيانات الطفل";
     return '<section class="card ch-head" id="kf-who">'+UI.avatar(c,72)+'<div class="ch-t"><h1>'+E(c.name)
       +(Dups.similarIds().has(c.id)?' <small class="kcode muted" dir="ltr">'+E(U.shortCode(c.id))+'</small>':'')+'</h1>'
       +'<p>'+E([U.age(c.dob),c.dob?U.fmtDate(c.dob):"",c.sex==="f"?"أنثى":c.sex==="m"?"ذكر":"",c.label].filter(Boolean).join(" · "))+'</p>'
@@ -198,11 +212,11 @@ const ChildFile={
     const href="#/child/"+encodeURIComponent(c.id)+"/plan";
     if(!plan)return this.section("kf-goals","الأهداف","",'<div class="card kf-rows"><p>مفيش خطة للطفل ده، فمفيش أهداف لسه.</p>'+this.row(href,"ضيف خطة")+'</div>');
     const list=g=>'<ul class="card kf-rows">'+g.map(x=>'<li>'+E(x.text)+'</li>').join("")+'</ul>';
-    const near=plan.goals.filter(g=>g.term!=="long"),main=plan.goals.filter(g=>g.term==="long");
+    const all=UTP.arr(plan.goals),near=all.filter(g=>g.term!=="long"),main=all.filter(g=>g.term==="long");
     return this.section("kf-goals","الأهداف","",
       (near.length?'<h3>أهداف قريبة ('+near.length+')</h3>'+list(near):'')
       +(main.length?this.fold("main","الأهداف الرئيسية ("+main.length+")",list(main)):'')
-      +'<div class="card kf-rows">'+(plan.goals.length?'':'<p>الخطة مفيهاش أهداف مكتوبة لسه.</p>')
+      +'<div class="card kf-rows">'+(all.length?'':'<p>الخطة مفيهاش أهداف مكتوبة لسه.</p>')
       +this.row(href,"الخطة كاملة","الأنشطة، وتوصيات البيت، وتعديل الخطة")+'</div>')},
 
   /* [{n,over,under}] للعشر حواس، أو null لو حاسة ناقصة أو رقم مش رقم: مفيش نص رسم */

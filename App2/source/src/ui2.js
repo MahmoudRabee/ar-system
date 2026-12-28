@@ -384,7 +384,7 @@ Views.childform=async(v,[mode,id,part])=>{
   const isNew=mode!=="edit",c0=isNew?{id:"ch-"+U.uuid(),name:"",dob:"",sex:"",label:"",notes:"",photo:"",aliases:[]}:Repo.children.get(id);
   if(!c0){v.innerHTML='<div class="card"><p>الطفل غير موجود.</p></div>';return}
   const c=Object.assign({},c0);UI.cf=c;
-  const key=isNew?"new":c.id,file=c.file||{},saved=f=>file[f]&&file[f].v||"";
+  const key=isNew?"new":c.id,saved=f=>(ChildFile.field(c.file,f)||{}).v||"";
   const date=(id,label,val)=>'<div class="cf-d"><label class="f">'+label+'<input id="'+id+'" type="date" value="'+E(val)+'" max="'+U.today()+'"></label></div>';
   /* المسودة الجديدة ممكن تكون لطفل تاني، فلازم تقول اسمه. الاسم بيتثبت أول ما الكلام يرجع، علشان ما يتبدلش باسم اتكتب فوقه */
   const draft=ChildFile.drafts.get(key);
@@ -670,7 +670,7 @@ const Act={
     if(!c.name){UI.toast("اكتب اسم الطفل.","warn");UI.$("#cfName").focus();return}const isNew=el.dataset.new==="1";
     if(!ChildFile.check())return;
     const stored=Repo.children.get(c.id),file=ChildFile.stamp(stored&&stored.file,ChildFile.typed()); /* بالمقارنة بالمحفوظ على الجهاز */
-    if(file)c.file=file;else delete c.file;
+    if(file!==undefined)c.file=file;else delete c.file;
     if(isNew){const sims=Repo.childList(true).map(x=>({x,s:U.nameSim(c,x)})).filter(o=>o.s).sort((p,q)=>(p.s.tier==="strong"?0:1)-(q.s.tier==="strong"?0:1)); /* 1.3.0 (ت-أ) */
       if(sims.length){const body='<p>'+(sims.length===1?"فيه طفل اسمه شبه الاسم ده على الجهاز:":"فيه أطفال أسماؤهم شبه الاسم ده على الجهاز:")+'</p><ul>'+sims.map(o=>'<li><b>'+E(o.x.name)+'</b> <small dir="ltr">'+E(U.shortCode(o.x.id))+'</small>'
           +(o.x.dob?' · '+E(U.fmtDate(o.x.dob)):'')+(o.x._del?' · <b>في سلة المحذوفات</b>':'')+'<br><small class="muted">'+E(o.s.why)+'</small></li>').join("")+'</ul><p class="muted">لو هو نفس الطفل افتح ملفه بدل ما تعمل ملف جديد — الملف المكرر بيقسم جلسات الطفل على ملفين.</p>';
