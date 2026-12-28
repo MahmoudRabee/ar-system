@@ -1,6 +1,9 @@
 """The add / edit child form. Invented data only."""
 from base import AppTest
 
+CHANGED = "الخانة دي اتغيّرت في الملف بعد ما كتبت. المحفوظ دلوقتي: «%s». لو حفظت، اللي كتبته هياخد مكانه."
+EMPTIED = "الخانة دي اتغيّرت في الملف بعد ما كتبت، وبقت فاضية. لو حفظت، اللي كتبته هياخد مكانه."
+
 ALL = dict(cfName="طفل تجربة", cfDob="2020-03-05", cfJoined="2026-01-10", cfDx="تشخيص", cfRef="إحالة",
            cfN1="حمل", cfN2="ولادة", cfN3="بعد", cfOther="أخرى", cfScr="ساعتين")
 
@@ -138,6 +141,76 @@ class FormTest(AppTest):
         self.save(p)
         after = self.stored(p, cid)
         self.assertEqual((after["name"], after["file"]), ("اسم جديد (وهمي)", before))
+
+    def two_tabs(self, typed, other, **child):
+        """Tab A types `typed` and leaves the form. Tab B saves `other`. Tab A opens the form again."""
+        a = self.open()
+        cid = self.child(a, name="طفل تجربة", **child)
+        form = "#/childform/edit/" + cid
+        self.go(a, form)
+        b = self.open(form, ctx=a.context)
+        self.fill(b, **other)
+        self.save(b)
+        a.wait_for_function("id=>ARST.Repo.children.get(id)._rev>1", arg=cid)          # tab A has reloaded
+        self.fill(a, **typed)
+        self.leave_and_open(a, form)
+        return a, cid, form
+
+    def said(self, p, box_id):
+        """What a screen reader is told about a box."""
+        return self.js(p, """id=>(document.getElementById(id).getAttribute('aria-describedby')||'').split(' ')
+            .map(i=>{const e=document.getElementById(i);return e?e.textContent:''}).join(' ').trim()""", box_id)
+
+    def test_newer_saved_value_is_shown_under_the_unsaved_text(self):
+        a, cid, form = self.two_tabs(dict(cfDx="من تبويب أ", cfNotes="ملاحظة أ"),
+                                     dict(cfDx="من تبويب ب", cfNotes="ملاحظة ب\nسطر تاني"))
+        for again in ("opened", "after more typing", "after passing through the saved value"):
+            self.assertEqual(a.locator(".cf-was").all_text_contents(),
+                             [CHANGED % "من تبويب ب", CHANGED % "ملاحظة ب\nسطر تاني"], again)
+            self.assertEqual(self.said(a, "cfDx"), CHANGED % "من تبويب ب", again)
+            self.assertEqual(self.said(a, "cfNotes"), CHANGED % "ملاحظة ب\nسطر تاني", again)
+            self.assertIn("\nسطر تاني", a.inner_text(".cf-was >> nth=1"), again)          # line breaks kept
+            self.assertEqual(a.input_value("#cfDx")[:10], "من تبويب أ", again)
+            if again == "after passing through the saved value":
+                break
+            if again == "after more typing":
+                a.fill("#cfDx", "من تبويب ب")          # for a moment the box holds the saved value
+                a.fill("#cfNotes", "ملاحظة ب\nسطر تاني")
+            a.fill("#cfDx", "من تبويب أ وزيادة")
+            a.fill("#cfNotes", "ملاحظة أ وزيادة")
+            self.leave_and_open(a, form)
+        self.save(a)
+        s = self.stored(a, cid)
+        self.assertEqual((s["file"]["dx"]["v"], s["notes"]), ("من تبويب أ وزيادة", "ملاحظة أ وزيادة"))
+
+    def test_value_emptied_elsewhere_is_said(self):
+        a, _, _ = self.two_tabs(dict(cfDx="من تبويب أ"), dict(cfDx=""), file={"dx": self.hand("قديم")})
+        self.assertEqual(self.said(a, "cfDx"), EMPTIED)
+        self.assertEqual(a.locator(".cf-was").count(), 1)
+        a.click("[data-a=cfDrop]")
+        self.assertEqual((a.locator(".cf-was").count(), self.said(a, "cfDx")), (0, ""))
+
+    def test_no_line_when_another_box_changed(self):
+        a, _, _ = self.two_tabs(dict(cfDx="من تبويب أ"), dict(cfLabel="مجموعة"))
+        self.assertEqual((a.locator(".cf-draft").count(), a.locator(".cf-was").count()), (1, 0))
+
+    def test_newer_value_in_words(self):
+        long = '<img src=x onerror="window.hit=1">' + "ط" * 300
+        a, _, _ = self.two_tabs(dict(cfName="اسم من أ", cfSex="m", cfJoined="2026-02-01", cfRef="كلام أ"),
+                                dict(cfName="اسم من ب", cfSex="f", cfJoined="2026-03-05", cfRef=long))
+        joined = self.js(a, "ARST.U.fmtDate('2026-03-05')")
+        for box, value in (("cfName", "اسم من ب"), ("cfSex", "أنثى"), ("cfJoined", joined), ("cfRef", long)):
+            self.assertEqual(self.said(a, box), CHANGED % value, box)
+        self.assertTrue(a.locator("#cfRef").is_visible())          # the folded part opened
+        self.assertIsNone(self.js(a, "window.hit??null"))
+        self.assertEqual(self.js(a, "document.documentElement.scrollWidth-document.documentElement.clientWidth"), 0)
+        # a date message on the same box doesn't take the line away
+        a.fill("#cfDob", "2026-04-01")
+        a.click("[data-a=saveChild]")
+        self.assertEqual(self.said(a, "cfJoined"),
+                         CHANGED % joined + " التاريخ ده قبل تاريخ ميلاد الطفل. راجع التاريخين.")
+        a.fill("#cfJoined", "2026-04-02")
+        self.assertEqual(self.said(a, "cfJoined"), CHANGED % joined)
 
     def test_unsaved_text_survives_the_password_lock(self):
         password = "test-only-password"

@@ -221,6 +221,7 @@ ol.steps li{margin:4px 0}
 /* ملف الطفل: خانات النموذج */
 .cf-draft span{min-width:0;overflow-wrap:anywhere}
 .cf-d .err{margin:0 0 9px;color:var(--r0)}
+.cf-was{padding:6px 10px;border:1px solid var(--w-bd);border-radius:10px;background:var(--w-bg);color:var(--w-fg);font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
 .cf-draft{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:10px 0;padding:8px 12px;border:1px solid var(--w-bd);border-radius:12px;background:var(--w-bg);color:var(--w-fg);font-weight:600}
 #cfCard .vmic{width:40px;height:40px}
 #cfCase{margin:4px 0 14px;border:1px solid var(--line);border-radius:var(--rad);padding:0 12px}

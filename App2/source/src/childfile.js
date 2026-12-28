@@ -97,31 +97,45 @@ const ChildFile={
     return true},
   showError(box,text){
     const p=document.createElement("p");p.id="cfErr";p.className="err cf-err";p.setAttribute("role","alert");p.textContent=text;
-    box.closest(".cf-d").append(p);box.setAttribute("aria-invalid","true");box.setAttribute("aria-describedby",p.id);box.focus();
+    box.closest(".cf-d").append(p);box.setAttribute("aria-invalid","true");this.describe(box,p.id,true);box.focus();
     return false},
   clearError(){
     const p=document.getElementById("cfErr");if(!p)return;
-    const box=p.parentNode.querySelector("[aria-invalid]");if(box){box.removeAttribute("aria-invalid");box.removeAttribute("aria-describedby")}
+    const box=p.parentNode.querySelector("[aria-invalid]");if(box){box.removeAttribute("aria-invalid");this.describe(box,p.id,false)}
     p.remove()},
+  /* خانة ممكن يكون ليها أكتر من رسالة: كل واحدة بتتضاف وتتشال لوحدها */
+  describe(box,id,on){
+    const ids=(box.getAttribute("aria-describedby")||"").split(" ").filter(x=>x&&x!==id);
+    if(on)ids.push(id);
+    if(ids.length)box.setAttribute("aria-describedby",ids.join(" "));else box.removeAttribute("aria-describedby")},
 
   /* ---------- كلام لسه ما اتحفظش: في الذاكرة بس، عمره ما يتكتب على الجهاز ---------- */
-  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {خانة: قيمتها} */
+  drafts:new Map(), /* مفتاح الطفل ("new" للجديد) -> {boxes:{خانة:{v, over: القيمة المحفوظة اللي اتكتب فوقها}}} */
+  /* سطر تحت خانة قيمتها المحفوظة اتغيّرت بعد ما الكلام اتكتب. aria-hidden علشان ما يدخلش في اسم الخانة، وبيتقري كوصف ليها */
+  changed(box,saved){
+    const shown=!saved?"":box.type==="date"?U.fmtDate(saved):box.tagName==="SELECT"?[...box.options].find(o=>o.value===saved).text:saved;
+    const line=document.createElement("span");line.className="cf-was";line.id="cfWas-"+box.id;line.setAttribute("aria-hidden","true");
+    line.innerHTML=shown?'الخانة دي اتغيّرت في الملف بعد ما كتبت. المحفوظ دلوقتي: «<bdi>'+E(shown)+'</bdi>». لو حفظت، اللي كتبته هياخد مكانه.'
+      :'الخانة دي اتغيّرت في الملف بعد ما كتبت، وبقت فاضية. لو حفظت، اللي كتبته هياخد مكانه.';
+    box.closest("label").append(line);this.describe(box,line.id,true)},
   /* card لسه مرسومة بالقيم المحفوظة. بيرجع الكلام اللي ما اتحفظش ويتابع التغيير، ويرجع الخانات اللي رجّعها */
   keepDraft(card,key){
     const boxes=[...card.querySelectorAll("input:not([type=file]),textarea,select")].map(b=>[b.id||"day"+b.value,b]);
     const prop=b=>b.type==="checkbox"?"checked":"value",base=new Map(boxes.map(([k,b])=>[k,b[prop(b)]]));
-    const store=values=>{if(Object.keys(values).length)this.drafts.set(key,values);else this.drafts.delete(key)};
-    const saved=this.drafts.get(key)||{},back={},restored=[];
+    const store=now=>{if(Object.keys(now).length)this.drafts.set(key,{boxes:now});else this.drafts.delete(key)};
+    const saved=(this.drafts.get(key)||{}).boxes||{},over=new Map(base),back={},restored=[];
     for(const [k,b] of boxes){
       if(!(k in saved))continue;
-      b[prop(b)]=saved[k];
-      if(b[prop(b)]!==base.get(k)){back[k]=b[prop(b)];restored.push(b)}}
+      b[prop(b)]=saved[k].v;
+      if(b[prop(b)]===base.get(k))continue;
+      over.set(k,saved[k].over);back[k]={v:b[prop(b)],over:saved[k].over};restored.push(b);
+      if(saved[k].over!==base.get(k))this.changed(b,base.get(k))}
     store(back);
     card.addEventListener("input",e=>{
       if(e.target.hasAttribute("aria-invalid"))this.clearError();
       const now={};
       /* تاريخ نصه مكتوب قيمته فاضية: لو اتخزن هيرجع فاضي ويمسح المحفوظ */
-      for(const [k,b] of boxes)if(!b.validity.badInput&&b[prop(b)]!==base.get(k))now[k]=b[prop(b)];
+      for(const [k,b] of boxes)if(!b.validity.badInput&&b[prop(b)]!==base.get(k))now[k]={v:b[prop(b)],over:over.get(k)};
       store(now)});
     return restored},
 
