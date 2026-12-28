@@ -25,6 +25,51 @@ class PageTest(AppTest):
         self.assertIn("لأن آخر جلسة كانت غياب", t)
         self.assertIn(self.js(p, "ARST.U.fmtDay('2026-12-20')"), t)
 
+    def test_needed_today_says_why_it_is_an_older_session(self):          # criterion 3
+        p = self.open(now="2026-12-28T10:00:00")
+        for latest, why in (({"attendance": "excused"}, "، لأن آخر جلسة كانت اعتذار"),
+                            ({"attendance": "present"}, "، لأن آخر جلسة مش مكتوب فيها المطلوب"),
+                            ({"next": "تمرين المسك"}, "")):
+            cid = self.child(p, name="طفل تجربة")
+            self.session(p, cid, date="2026-12-20", next="تمرين التوازن")
+            self.session(p, cid, date="2026-12-27", **latest)
+            self.go(p, "#/child/" + cid)
+            day = self.js(p, "d=>ARST.U.fmtDay(d)", "2026-12-27" if "next" in latest else "2026-12-20")
+            self.assertEqual(p.inner_text("#kf-next p:last-child"), "من جلسة %s%s." % (day, why))
+
+    def test_joining_date_in_words(self):
+        p = self.open(now="2026-12-28T10:00:00")
+        cid = self.child(p, name="طفل تجربة")
+        for joined, words in (("2026-12-28", "النهارده"), ("2026-12-27", "من يوم"), ("2026-12-26", "من يومين"),
+                              ("2026-12-20", "من 8 أيام"), ("2026-12-01", "من 27 يوم"),
+                              ("2024-12-28", "من سنتين"), ("2026-10-28", "من شهرين")):
+            self.put_file(p, cid, {"joined": self.hand(joined)})
+            self.go(p, "#/child/" + cid)
+            self.assertTrue(p.inner_text("#kf-who dd >> nth=0").endswith("(%s)" % words),
+                            "%s: %s" % (joined, p.inner_text("#kf-who dd >> nth=0")))
+
+    def test_facts_changed_on_different_days_keep_their_own_source(self):          # criterion 14
+        p = self.open()
+        days = ("2026-12-20T09:00:00.000Z", "2026-12-01T09:00:00.000Z")
+        cid = self.child(p, name="طفل تجربة", file={"dx": self.hand("تشخيص", days[0]),
+                                                    "joined": self.hand("2026-01-10", days[1])})
+        self.go(p, "#/child/" + cid)
+        self.assertEqual(p.locator("#kf-who .src").all_inner_texts(),
+                         ["مكتوب بالإيد، آخر تغيير " + self.js(p, "d=>ARST.U.fmtDate(d)", d) for d in days])
+
+    def test_opened_part_is_closed_after_another_child(self):
+        p = self.open()
+        first = self.child(p, name="طفل أول", notes="ملاحظة")
+        other = self.child(p, name="تاني خالص", notes="ملاحظة")
+        opened = "()=>document.querySelector('#kf-case details').open"
+        self.go(p, "#/child/" + first)
+        p.click("#kf-case summary")
+        self.js(p, "()=>ARST.UI.render()")
+        self.assertTrue(self.js(p, opened))
+        for cid in (other, first):
+            self.go(p, "#/child/" + cid)
+            self.assertFalse(self.js(p, opened), cid)
+
     def test_empty_child_gets_plain_lines(self):          # criteria 5, 11
         p = self.open()
         cid = self.child(p, name="طفل تجربة")

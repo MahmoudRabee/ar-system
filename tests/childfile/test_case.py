@@ -24,6 +24,14 @@ class CaseTest(AppTest):
         p.click("#kf-case summary")
         self.assertIn("ولادة قيصرية", p.inner_text("[data-note=n2]"))
 
+    def test_assessment_notes_alone_share_one_source_line(self):          # criterion 14
+        p = self.open()
+        cid = self.sample(p)
+        self.go(p, "#/child/" + cid)
+        line = "من التقييم، " + self.js(p, "ARST.U.fmtDate('2026-11-10')")
+        self.assertEqual(p.locator("#kf-case .src").all_text_contents(), [line])
+        self.assertEqual(p.locator("#kf-case > .src").count(), 1)
+
     def test_typed_and_assessment_values_both_show(self):
         p = self.open()
         cid = self.sample(p)
@@ -111,7 +119,7 @@ class CaseTest(AppTest):
         self.go(p, "#/child/" + cid)
         self.assertEqual(p.locator("#kf-case details").count(), 1)
         n = p.locator("#kf-case details [data-note]").count()
-        self.assertGreater(n, 1)
+        self.assertEqual(n, 5)          # pregnancy, birth, after birth, other notes, the child's old notes
         self.assertEqual(p.inner_text("#kf-case summary"), "باقي دراسة الحالة (%d)" % n)
         self.assertEqual(p.locator("[data-note=n2] .src").count(), 2)
         p.click("#kf-case summary")

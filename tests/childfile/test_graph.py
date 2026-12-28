@@ -21,6 +21,34 @@ class GraphTest(AppTest):
                          ["%s: فرط %d، نقص %d" % (n, res[k]["hyper"], res[k]["hypo"]) for n, k in order])
         self.assertIn(self.js(p, "ARST.U.fmtDate('2026-11-10')"), p.inner_text("#kf-graph"))
 
+    def test_bars_carry_the_numbers_from_the_zero_line(self):          # criterion 4
+        over = [15, 32, 48, 12, 27, 7, 6, 14, 9, 4]          # the sample's numbers, in the order the senses are drawn
+        under = [45, 32, 16, 36, 8, 21, 8, 14, 4, 15]
+        p = self.open()
+        cid = self.sample(p)
+        self.go(p, "#/child/" + cid)
+        zero = float(p.locator('#kf-graph line[stroke="#475569"]').get_attribute("y1"))
+        ratios = set()
+        for side, numbers in (("over", over), ("under", under)):
+            bars = self.js(p, """side=>[...document.querySelectorAll('#kf-graph rect[data-'+side+']')]
+                .map(r=>[+r.getAttribute('data-'+side),r.x.baseVal.value,r.y.baseVal.value,r.height.baseVal.value])""", side)
+            self.assertEqual([b[0] for b in bars], numbers, side)
+            xs = [b[1] for b in bars]
+            self.assertEqual(xs, sorted(xs, reverse=True), "first sense on the right")
+            for n, _, y, h in bars:
+                self.assertAlmostEqual(y + h if side == "over" else y, zero, places=3, msg="%s %d" % (side, n))
+                ratios.add(round(h / n, 3))
+        self.assertEqual(len(ratios), 1, "bar heights follow the numbers")
+
+    def test_assessment_without_a_date_shows_no_date_line(self):
+        p = self.open()
+        cid = self.sample(p, lambda d: d["items"][0]["plan"]["assessment"].pop("date"))
+        self.assertFalse(self.js(p, "id=>ARST.Repo.activePlan.get(id).plan.assessment.date||''", cid))
+        self.go(p, "#/child/" + cid)
+        self.assertEqual(p.locator("#kf-graph svg").count(), 1)
+        self.assertEqual(p.locator("#kf-graph > p").count(), 0)
+        self.assertNotIn("بتاريخ", p.inner_text("#kf-graph"))
+
     def test_words_are_readable_on_a_phone(self):          # criterion 7
         p = self.open()
         cid = self.sample(p)

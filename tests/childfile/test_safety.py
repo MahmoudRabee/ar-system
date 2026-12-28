@@ -42,6 +42,7 @@ class SafetyTest(AppTest):
         p = self.open()
         cid = self.child(p, name="طفل تجربة", file=FULL)
         old = self.open("#/childform/edit/" + cid, html=OLD, ctx=p.context)
+        self.assertEqual(old.locator("#cfJoined").count(), 0, OLD + " is not the older build")
         old.fill("#cfName", "اسم تاني")
         old.click("[data-a=saveChild]")
         old.wait_for_function("()=>location.hash.startsWith('#/child/')")
@@ -77,11 +78,15 @@ class SafetyTest(AppTest):
             "sheet": sent,
             "export": self.js(p, "async id=>ARST.Exporter.json(await ARST.Repo.sessions({childId:id}))", cid),
             "report": self.js(p, "async id=>{await ARST.Reports.monthly(id,ARST.U.today().slice(0,7));return ARST.Reports.last.html}", cid),
+            "csv": self.js(p, """async id=>{const ss=await ARST.Repo.sessions({childId:id});await ARST.Reports.prep(id);
+                return ARST.Exporter.rows(ss)}""", cid),
+            "goals report": self.js(p, "async id=>{await ARST.Reports.goals(id);return ARST.Reports.last.html}", cid),
             "master": self.js(p, "async id=>{const b=await ARST.MasterFile.build([id],'123456');"
                                  "return ARST.Importers.read(new File([JSON.stringify(b)],'m.arplan'),async()=>'123456')}", cid),
         }
         # An empty or wrong output must not pass the leak check.
-        real = {"sheet": (sid, name, day), "export": (sid, name, day),
+        real = {"sheet": (sid, name, day), "export": (sid, name, day), "csv": (sid, name, day),
+                "goals report": (name, "ملخص تقدم الأهداف"),
                 "report": (name, self.js(p, "d=>ARST.U.fmtDate(d)", day)), "master": (cid, name)}
         # The joining date is the one value with no room for the mark. A page could show it formatted.
         joined = FULL["joined"]["v"]
