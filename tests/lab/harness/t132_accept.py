@@ -36,7 +36,7 @@ def versions(pg, cid):
 def summ(a): return {k: v for k, v in (a.get("summary") or {}).items() if k.startswith("plans") or k.startswith("children") or k in ("linked",)}
 def fresh(p, name, mobile=False):
     d = Device(p, name, mobile=mobile); boot2(d.pg); return d
-def child_page(pg, cid): go(pg, "#/child/" + urllib.parse.quote(cid, safe=""), 900)
+def child_page(pg, cid): go(pg, "#/child/" + urllib.parse.quote(cid, safe="") + "/plan", 900)
 def activate_first_inbox(pg, cid):
     child_page(pg, cid)
     if ev(pg, "!!document.querySelector('[data-a=showVersions]')"): pg.click("[data-a=showVersions]"); W(pg, 600)
@@ -282,7 +282,7 @@ with sync_playwright() as p:
         t0 = time.time(); pg.fill("#homeQ", "طفل أحجام 137"); pg.dispatch_event("#homeQ", "input")
         pg.wait_for_function("()=>{const k=[...document.querySelectorAll('#kids .kid')];return k.length>=1&&k.length<20&&k.some(e=>e.textContent.includes('طفل أحجام 137'))}", timeout=30000); t_search = (time.time() - t0) * 1000
         pg.fill("#homeQ", ""); pg.dispatch_event("#homeQ", "input"); W(pg, 300)
-        t0 = time.time(); go(pg, "#/child/" + urllib.parse.quote("ar:test:b0100", safe=""), 0)
+        t0 = time.time(); go(pg, "#/child/" + urllib.parse.quote("ar:test:b0100", safe="") + "/plan", 0)
         pg.wait_for_function("()=>ARST.UI.route==='child'&&!document.querySelector('#kids')&&document.querySelector('#view').innerText.includes('طفل أحجام 100')", timeout=60000); t_child = (time.time() - t0) * 1000
         child_text = pg.inner_text("#view")
         c = counts(pg); perr = [e for e in ERRS[errs0:] if e[1] == "pageerror"]

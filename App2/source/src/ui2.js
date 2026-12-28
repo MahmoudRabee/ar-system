@@ -428,7 +428,7 @@ const PE={
       +'<select data-pa="goal" data-id="'+E(a.id)+'" class="pe-goal'+((a.goalIds||[]).length?"":" none")+'" aria-label="الهدف اللي النشاط بيخدمه"><option value="">🎯 الهدف: مش محدد</option>'+p.goals.filter(g=>g.text).map(g=>'<option value="'+E(g.id)+'"'+((a.goalIds||[])[0]===g.id?" selected":"")+'>'+E((g.term==="long"?"طويل: ":"قصير: ")+String(g.text).slice(0,60))+'</option>').join("")+'</select>'
       +(phases.length?'<select data-pa="phase" data-id="'+E(a.id)+'" aria-label="المرحلة"><option value="">— بدون مرحلة</option>'+phases.map(ph=>'<option value="'+E(ph.id)+'"'+((ph.activityIds||[]).includes(a.id)?" selected":"")+'>'+E(ph.title)+'</option>').join("")+'</select>':'')
       +'<button type="button" class="x" data-a="peRmAct" data-id="'+E(a.id)+'" aria-label="حذف">×</button></div>';
-    v.innerHTML='<div class="card"><a class="back" href="#/child/'+encodeURIComponent(st.childId)+'">→ رجوع</a><h1>'+(st.isNew?"خطة علاجية جديدة":"تعديل الخطة")+' — '+E(c.name)+'</h1>'
+    v.innerHTML='<div class="card"><a class="back" href="#/child/'+encodeURIComponent(st.childId)+'/plan">→ رجوع</a><h1>'+(st.isNew?"خطة علاجية جديدة":"تعديل الخطة")+' — '+E(c.name)+'</h1>'
      +'<p class="muted">الحفظ بيعمل <b>إصدار جديد</b> من الخطة (v'+(st.baseRev+1)+')، والإصدارات السابقة وكل الجلسات بتفضل محفوظة.</p>'
      +'<div class="grid2"><label class="f">التخصص<select id="peDom">'+Domains.list.map(d=>'<option value="'+d.id+'"'+(d.id===p.domain?" selected":"")+(d.status!=="ready"?" disabled":"")+'>'+E(d.label)+(d.status!=="ready"?" (قريباً)":"")+'</option>').join("")+'</select></label>'
      +'<label class="f">عنوان الخطة<input id="peTitle" value="'+E(p.title)+'" maxlength="120"></label>'
@@ -693,7 +693,7 @@ const Act={
   peLib(){PE.library()},
   peSave(){PE.save()},
   async peCancel(){const st=PE.st;if(st&&st.dirty&&!(await UI.confirm("تجاهل التعديلات على الخطة؟ (المسودة هتتنقل لسلة المحذوفات)","تجاهل","رجوع")))return;
-    if(st){st.auto.cancel();if(st.dirty)await Repo.dropDraft("plan:"+st.childId,{toTrash:true}).catch(()=>{})}PE.st=null;UI.saveState("");UI.go("#/child/"+encodeURIComponent(st?st.childId:""))},
+    if(st){st.auto.cancel();if(st.dirty)await Repo.dropDraft("plan:"+st.childId,{toTrash:true}).catch(()=>{})}PE.st=null;UI.saveState("");UI.go("#/child/"+encodeURIComponent(st?st.childId:"")+"/plan")},
   /* ---- الإعدادات والحماية ---- */
   async saveSettings(){const g=id=>(UI.$(id)||{}).value,n=(id,d,min,max)=>{const x=parseInt(g(id),10);return isNaN(x)?d:Math.max(min,Math.min(max,x))};
     const s={specialist:String(g("#sSpec")||"").trim(),duration:n("#sDur",45,5,240),reminderDays:n("#sRD",3,1,60),reminderChanges:n("#sRC",20,1,500),theme:g("#sTheme")||"auto",autoLock:n("#sLock",15,0,240)};

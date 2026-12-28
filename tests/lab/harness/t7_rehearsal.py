@@ -241,7 +241,7 @@ with sync_playwright() as p:
 
     def moraga(name, shotname, texts):
         def f():
-            cid = child_id(pg, name); go(pg, "#/child/" + urllib.parse.quote(cid, safe=""), 800); h0 = ev(pg, "location.hash")
+            cid = child_id(pg, name); go(pg, "#/child/" + urllib.parse.quote(cid, safe="") + "/plan", 800); h0 = ev(pg, "location.hash")
             pg.click("[data-a=showVersions]"); W(pg, 1200); shot(pg, shotname)
             box = ev(pg, "()=>{const d=document.getElementById('versions');return d?{open:d.open,inboxOpen:[...d.querySelectorAll('details.ver-c.inbox')].map(x=>x.open),text:d.innerText}:null}")
             return {"stays_on_child_page": ev(pg, "location.hash") == h0, "versions_open": box and box["open"], "inbox_content_open": box and box["inboxOpen"],
@@ -269,7 +269,7 @@ with sync_playwright() as p:
 
     def c5c():
         n = child_id(pg, "نور حسن (وهمي)"); b = plan_info(pg, n)
-        go(pg, "#/child/" + urllib.parse.quote(n, safe=""), 800); pg.click("[data-a=showVersions]"); W(pg, 600)
+        go(pg, "#/child/" + urllib.parse.quote(n, safe="") + "/plan", 800); pg.click("[data-a=showVersions]"); W(pg, 600)
         pg.locator("#versions [data-a=activatePlan]").first.click(); W(pg, 700); shot(pg, "C5c-activate-warning")
         t = modal_text(pg); modal_click(pg, "إلغاء"); W(pg, 400)
         return {"confirm": t, "active_unchanged": plan_info(pg, n) == b}

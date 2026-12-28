@@ -21,7 +21,7 @@ def S(k, fn):
         import traceback; R[k] = {"error": repr(e)[:300], "trace": traceback.format_exc()[-1500:]}
     log(k, json.dumps(R[k], ensure_ascii=False)[:900])
 
-def child_page(pg, cid): go(pg, "#/child/" + urllib.parse.quote(cid, safe=""), 900)
+def child_page(pg, cid): go(pg, "#/child/" + urllib.parse.quote(cid, safe="") + "/plan", 900)
 def versions_box(pg): return ev(pg, """()=>{const d=document.getElementById('versions');if(!d)return null;
     return {open:d.open,inboxOpen:[...d.querySelectorAll('details.ver-c.inbox')].map(x=>x.open),summaries:[...d.querySelectorAll('details.ver-c > summary')].map(s=>s.textContent.trim()),
       text:d.innerText,top:Math.round(d.getBoundingClientRect().top)}}""")

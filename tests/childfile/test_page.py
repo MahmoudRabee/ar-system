@@ -88,6 +88,15 @@ class PageTest(AppTest):
         p.click("#kf .bn a")
         p.locator("#versions").wait_for()
 
+    def test_leaving_the_plan_editor_goes_back_to_the_plan(self):
+        p = self.open()
+        cid = self.sample(p)
+        for way_out in ("#view .back", "[data-a=peCancel]"):
+            self.go(p, "#/plan/" + quote(cid, safe=""))
+            p.click(way_out)
+            p.wait_for_function("()=>!location.hash.startsWith('#/plan/')&&!!document.querySelector('.seg a.on,#kf')")
+            self.assertTrue(p.url.endswith("/plan"), "%s led to %s" % (way_out, p.url))
+
     def test_latest_three_sessions(self):
         p = self.open()
         cid = self.child(p, name="طفل تجربة")
