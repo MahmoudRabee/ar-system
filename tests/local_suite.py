@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT/".local/out"
 BASELINE = ROOT/".local/baseline.json"
+TMP = ROOT/".local/tmp"  # temp folders made here, and only these are deleted
 APP = "App2/source/dist/AR-Session-Tracker.html"
 TRIAL = "App2/source/dist-trial/AR-Session-Tracker-TRIAL.html"
 ENV = dict(os.environ, PYTHONUTF8="1")
@@ -28,7 +29,8 @@ def py(name, *args, timeout=600, env=None):
 def c31(slot, first, last):
     """A share of the browser lab cases, with its own ports."""
     ids = [f"G{i:02}" for i in range(first, last + 1)]
-    return py(f"c31_slot{slot}", "tests/run_c31_local.py", *ids, timeout=1800, env={"AR_LAB_SLOT": str(slot)})
+    check = py(f"c31_slot{slot}", "tests/run_c31_local.py", *ids, timeout=1800, env={"AR_LAB_SLOT": str(slot)})
+    return dict(check, own_tmp=True)  # the lab script never removes its temp folder
 
 
 # Longest first, so the whole run is short.
@@ -72,13 +74,34 @@ def kill_tree(proc):
     proc.wait()
 
 
+def remove_tmp(folder):
+    """Delete a check's temp folder, waiting a little for files still held."""
+    # The prefix lets Windows delete paths longer than 260 characters.
+    path = "\\\\?\\" + str(folder) if sys.platform == "win32" else str(folder)
+    for _ in range(5):
+        if not os.path.exists(path):
+            return
+        try:
+            shutil.rmtree(path)
+        except OSError:
+            time.sleep(1)
+    if os.path.exists(path):
+        print(f"Could not remove temp folder: {folder}", flush=True)
+
+
 def run_check(check):
     result = check.get("result")
     if result:
         result.unlink(missing_ok=True)  # an old file must not count
+    env = dict(ENV, **check["env"])
+    tmp = TMP/check["name"] if check.get("own_tmp") else None
+    if tmp:
+        remove_tmp(tmp)  # left by an interrupted run
+        tmp.mkdir(parents=True, exist_ok=True)
+        env.update(TEMP=str(tmp), TMP=str(tmp), TMPDIR=str(tmp))
     start = time.monotonic()
     with open(OUT/(check["name"] + ".log"), "wb") as log:
-        proc = subprocess.Popen(check["cmd"], cwd=ROOT, env=dict(ENV, **check["env"]),
+        proc = subprocess.Popen(check["cmd"], cwd=ROOT, env=env,
                                 stdout=log, stderr=subprocess.STDOUT)
         try:
             ok = proc.wait(check["timeout"]) == 0
@@ -92,6 +115,8 @@ def run_check(check):
             ok = data["total"] >= 12 and data["passed"] == data["total"]
         except (OSError, ValueError, KeyError):
             ok = False
+    if tmp:
+        remove_tmp(tmp)
     print(f"{'PASS' if ok else 'FAIL'}  {check['name']:<24}{time.monotonic() - start:6.0f}s", flush=True)
     return ok
 
