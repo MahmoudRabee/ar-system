@@ -56,6 +56,7 @@ class FromFileTest(AppTest):
     def test_fits_a_narrow_phone(self):
         p = self.open(from_file=True); p.set_viewport_size({"width": 320, "height": 640})
         self.child(p, name="طفل تجربة"); self.go(p, "#/")
+        self.assertEqual(p.locator("#fromFile").count(), 1)
         self.assertEqual(p.locator("#banner > .bn button").count(), 1, "the backup strip and its button")
         for theme in ("light", "dark"):
             with self.subTest(theme):
