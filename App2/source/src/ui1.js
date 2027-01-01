@@ -53,8 +53,11 @@ const UI={
   todayKids(){const wd=new Date().getDay();return Repo.childList().filter(c=>c.schedule&&(c.schedule.days||[]).includes(wd)).sort((a,b)=>String(a.schedule.time||"99").localeCompare(String(b.schedule.time||"99")))},
   trendG(g){return g.insufficient?'<span class="tr na" title="بيانات غير كافية للحكم على الاتجاه">بيانات غير كافية</span>':UI.trend(g.trend)},
   trend(t){if(t==null)return "";if(t>0.15)return '<span class="tr up" title="تحسن">▲</span>';if(t<-0.15)return '<span class="tr dn" title="تراجع">▼</span>';return '<span class="tr eq" title="ثابت">●</span>'},
+  /* content:// على الموبايل ملف برضه، و isSecureContext بيبقى true للملف */
+  fromFile(protocol=location.protocol){return protocol!=="http:"&&protocol!=="https:"},
   async banner(){
-    const el=UI.$("#banner");if(!el)return;const b=Meta.get("backup",{}),st=Meta.settings(),has=Repo.children.size>0;let h="";
+    const el=UI.$("#banner");if(!el)return;const b=Meta.get("backup",{}),st=Meta.settings(),has=Repo.children.size>0;
+    let h=UI.route==="home"&&UI.fromFile()?'<div class="bn warn" id="fromFile"><span>⚠️ البرنامج مفتوح من ملف. افتحه كل مرة من نفس الملف ومن نفس المكان، علشان ممكن اللي سجّلته ما يظهرش لو فتحته بطريقة تانية. وخد نسخة احتياطية بانتظام.</span></div>':"";
     const ext=b.lastExternalAt?Date.parse(b.lastExternalAt):0,days=ext?Math.floor((Date.now()-ext)/864e5):null,hrs=ext?Math.floor((Date.now()-ext)/36e5):null;
     const busy=UI.route==="backup"||(UI.route==="session"&&(UI.params[0]==="new"||UI.params[0]==="edit"))||UI.route==="plan";
     const share=Backup.canShareFiles(),btn=share?"📤 مشاركة نسخة":"نسخة الآن",chg=b.changesSinceExternal||0;
@@ -83,7 +86,7 @@ Views.home=async(v)=>{
    +'<div class="hero-a"><a class="btn" href="#/import">📥 استيراد الخطط</a><a class="btn ghost" href="#/childform/new">＋ طفل جديد</a></div></section>'
    +'<a class="today" href="#/day/'+today+'"><b>'+todayN+'</b> جلسة مسجلة اليوم <span>عرض اليوم ←</span></a>'+Views._todayList(today)
    +'<div id="syncLine">'+(typeof Sync!=="undefined"?Sync.line():"")+'</div>';
-  if(!UI.isStandalone()&&!Meta.get("installDismissed",false)){
+  if(!UI.isStandalone()&&!Meta.get("installDismissed",false)&&!UI.fromFile()){
     const ios=UI.isIOS();
     h+='<div class="card install"><h2>📲 ثبّت التطبيق قبل أول تسجيل</h2><p class="muted">التثبيت على الشاشة الرئيسية بيحمي البيانات'+(ios?' من مسح Safari بعد 7 أيام من عدم الاستخدام':'')+' وبيخلّي التطبيق يفتح بنقرة. <b>مهم:</b> '+(ios?'على iPhone النسخة المثبّتة ليها مخزن منفصل عن Safari — ثبّت التطبيق <b>الأول</b> ثم استورد الخطط، وأي بيانات اتدخلت في Safari قبل التثبيت لازم تتنقل بنسخة احتياطية.':'ثبّته قبل ما تدخل بيانات، ومتفتحوش بعد كده من متصفح تاني.')+'</p>'
      +'<ol class="steps">'+(ios?'<li>افتح الرابط في <b>Safari</b>.</li><li>اضغط زر <b>المشاركة</b> ⬆️ ثم <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>افتح التطبيق من الأيقونة الجديدة.</li>':'<li>افتح الرابط في <b>Chrome</b>.</li><li>اضغط ⋮ ثم <b>تثبيت التطبيق</b> (أو <b>إضافة إلى الشاشة الرئيسية</b>).</li><li>افتح التطبيق من الأيقونة الجديدة.</li>')+'</ol>'

@@ -65,9 +65,12 @@ class AppTest(unittest.TestCase):
             self._outgoing.append(route.request.url)
         route.abort()
 
-    def open(self, hash="#/", now=None, html=None, ctx=None):
-        """A new page on the app. `ctx` shares another page's storage; `now` freezes the date."""
-        body = (ROOT / (html or os.environ.get("AR_APP") or RELEASE)).read_bytes()
+    def open(self, hash="#/", now=None, html=None, ctx=None, from_file=False):
+        """A new page on the app. `ctx` shares another page's storage; `now` freezes the date.
+        `from_file` opens the built file itself, as someone who downloaded it does."""
+        app = ROOT / (html or os.environ.get("AR_APP") or RELEASE)
+        body = app.read_bytes()
+        address = app.as_uri() if from_file else URL
         if ctx is None:
             ctx = self._browser.new_context(service_workers="block", viewport={"width": self.width, "height": 800})
             ctx.route("**/*", self._block)
@@ -78,15 +81,17 @@ class AppTest(unittest.TestCase):
         page.on("console", self._console)
 
         def serve(route):
-            if route.request.url.split("#")[0] == URL:
-                route.fulfill(body=body, content_type="text/html; charset=utf-8")
-            else:
+            if route.request.url.split("#")[0] != address:
                 self._block(route)
+            elif from_file:
+                route.continue_()
+            else:
+                route.fulfill(body=body, content_type="text/html; charset=utf-8")
 
         page.route("**/*", serve)   # per page: two pages of one profile can run different builds
         if now:
             page.clock.set_fixed_time(now)
-        page.goto(URL + hash)
+        page.goto(address + hash)
         page.wait_for_function("()=>{%s}" % DRAWN)
         return page
 
