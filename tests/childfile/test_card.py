@@ -157,6 +157,7 @@ class CardTest(AppTest):
     # ----- every way in -----
 
     def shows_card(self, p, how):
+        p.wait_for_selector(CARD)          # a click or back changes the address before the old screen goes
         p.wait_for_function("()=>{if(location.hash!=='#/childform/new')return false;%s}" % DRAWN)
         self.assertEqual((p.locator(CARD).count(), p.locator("#cfName").count(), self.js(p, "ARST.UI.cf||null")),
                          (1, 0, None), how)
