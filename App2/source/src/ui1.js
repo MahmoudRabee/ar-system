@@ -57,7 +57,7 @@ const UI={
   fromFile(protocol=location.protocol){return protocol!=="http:"&&protocol!=="https:"},
   async banner(){
     const el=UI.$("#banner");if(!el)return;const b=Meta.get("backup",{}),st=Meta.settings(),has=Repo.children.size>0;
-    let h=UI.route==="home"&&UI.fromFile()?'<div class="bn warn" id="fromFile"><span>⚠️ البرنامج مفتوح من ملف. افتحه كل مرة من نفس الملف ومن نفس المكان، علشان ممكن اللي سجّلته ما يظهرش لو فتحته بطريقة تانية. وخد نسخة احتياطية بانتظام.</span></div>':"";
+    let h=(UI.route==="home"||!Views[UI.route])&&UI.fromFile()?'<div class="bn warn" id="fromFile"><span>⚠️ البرنامج مفتوح من ملف. افتحه كل مرة من نفس الملف ومن نفس المكان، علشان ممكن اللي سجّلته ما يظهرش لو فتحته بطريقة تانية. وخد نسخة احتياطية بانتظام.</span></div>':"";
     const ext=b.lastExternalAt?Date.parse(b.lastExternalAt):0,days=ext?Math.floor((Date.now()-ext)/864e5):null,hrs=ext?Math.floor((Date.now()-ext)/36e5):null;
     const busy=UI.route==="backup"||(UI.route==="session"&&(UI.params[0]==="new"||UI.params[0]==="edit"))||UI.route==="plan";
     const share=Backup.canShareFiles(),btn=share?"📤 مشاركة نسخة":"نسخة الآن",chg=b.changesSinceExternal||0;
